@@ -14,6 +14,22 @@ function formatCertName(name: CertName | undefined): string | undefined {
   return parts.length > 0 ? parts.join(", ") : undefined;
 }
 
+export type InspectTlsOptions = {
+  /**
+   * External cancellation, e.g. from `scan({ signal })`. Checked before
+   * connecting and again while the handshake is in flight; an abort mid-
+   * handshake destroys the socket rather than leaving it dangling.
+   */
+  signal?: AbortSignal;
+  /**
+   * Injectable clock for `daysUntilExpiration`, defaulting to `Date.now`.
+   * Exists so certificate time-boundary tests (expires now / in 1s /
+   * already expired / valid-from-future) can assert exact, deterministic
+   * values instead of racing the real system clock (spec #13).
+   */
+  now?: () => number;
+};
+
 /**
  * Connects over TLS (to the already-validated pinned address, never
  * re-resolving) and observes certificate FACTS only. Connects with
@@ -22,15 +38,44 @@ function formatCertName(name: CertName | undefined): string | undefined {
  * `socket.authorized` / `socket.authorizationError` correctly regardless of
  * that flag, it just won't abort the handshake. Trust-worthiness judgment
  * (is this OK or not) belongs entirely to TLS-CERT-001, not here.
+ *
+ * Never throws synchronously and never leaves the socket open: every path
+ * (success, handshake failure, connection error, timeout, abort) settles
+ * exactly once and tears the socket down. A malformed/unparsable certificate
+ * surfaces as a rejected NetworkAcquisitionError (a SCANNER failure), never
+ * as a fabricated TlsCertificateObservation (which would look like a TARGET
+ * finding) - see docs/SECURITY_MODEL.md.
  */
 export function inspectTlsCertificate(
   hostname: string,
   port: number,
   pinned: ResolvedAddress,
-  timeoutMs: number
+  timeoutMs: number,
+  options: InspectTlsOptions = {}
 ): Promise<TlsCertificateObservation> {
+  const now = options.now ?? Date.now;
+
+  if (options.signal?.aborted) {
+    return Promise.reject(new NetworkAcquisitionError("TLS inspection aborted by caller.", "ABORTED"));
+  }
+
   return new Promise<TlsCertificateObservation>((resolve, reject) => {
     let settled = false;
+
+    function finish(action: () => void): void {
+      if (settled) return;
+      settled = true;
+      options.signal?.removeEventListener("abort", onAbort);
+      action();
+    }
+
+    function onAbort(): void {
+      socket.destroy();
+      finish(() => reject(new NetworkAcquisitionError("TLS inspection aborted by caller.", "ABORTED")));
+    }
+
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+
     const socket = tls.connect(
       {
         host: pinned.address,
@@ -40,12 +85,10 @@ export function inspectTlsCertificate(
         timeout: timeoutMs
       },
       () => {
-        if (settled) return;
-        settled = true;
         try {
           const cert = socket.getPeerCertificate(true);
           if (!cert || Object.keys(cert).length === 0) {
-            resolve({ present: false });
+            finish(() => resolve({ present: false }));
             return;
           }
 
@@ -53,13 +96,13 @@ export function inspectTlsCertificate(
           const validFrom = cert.valid_from ? new Date(cert.valid_from).toISOString() : undefined;
           const validUntil = cert.valid_to ? new Date(cert.valid_to).toISOString() : undefined;
           const daysUntilExpiration = cert.valid_to
-            ? Math.floor((new Date(cert.valid_to).getTime() - Date.now()) / 86_400_000)
+            ? Math.floor((new Date(cert.valid_to).getTime() - now()) / 86_400_000)
             : undefined;
           const issuer = formatCertName(cert.issuer as CertName);
           const subject = formatCertName(cert.subject as CertName);
           const authorizationError = socket.authorized ? undefined : String(socket.authorizationError ?? "unknown");
 
-          resolve({
+          const observation: TlsCertificateObservation = {
             present: true,
             ...(validFrom !== undefined ? { validFrom } : {}),
             ...(validUntil !== undefined ? { validUntil } : {}),
@@ -69,9 +112,12 @@ export function inspectTlsCertificate(
             ...(daysUntilExpiration !== undefined ? { daysUntilExpiration } : {}),
             authorized: socket.authorized,
             ...(authorizationError !== undefined ? { authorizationError } : {})
-          });
+          };
+          finish(() => resolve(observation));
         } catch (err) {
-          reject(new NetworkAcquisitionError(`TLS inspection failed: ${err instanceof Error ? err.message : String(err)}`));
+          finish(() =>
+            reject(new NetworkAcquisitionError(`TLS inspection failed: ${err instanceof Error ? err.message : String(err)}`, "TLS_HANDSHAKE_FAILED"))
+          );
         } finally {
           socket.end();
         }
@@ -79,15 +125,11 @@ export function inspectTlsCertificate(
     );
 
     socket.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      reject(new NetworkAcquisitionError(`TLS connection failed: ${err.message}`));
+      finish(() => reject(new NetworkAcquisitionError(`TLS connection failed: ${err.message}`, "TLS_HANDSHAKE_FAILED")));
     });
     socket.on("timeout", () => {
-      if (settled) return;
-      settled = true;
       socket.destroy();
-      reject(new NetworkAcquisitionError(`TLS connection timed out after ${timeoutMs}ms.`));
+      finish(() => reject(new NetworkAcquisitionError(`TLS connection timed out after ${timeoutMs}ms.`, "TLS_TIMEOUT")));
     });
   });
 }
