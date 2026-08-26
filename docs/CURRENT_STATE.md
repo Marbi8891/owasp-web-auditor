@@ -3,17 +3,16 @@
 Performed at the V1.1 -> V1.2 transition point, and updated after each
 V1.2 subphase since, per the project's own rule that no new-feature phase
 starts until the current one is certified green. Most recently updated
-after V1.2.6 (CSP deep analysis) - the largest remaining V1.2 subphase, now
-complete.
+after V1.2.7 (HSTS deep analysis).
 
 ## Gate results (re-verified at time of writing)
 
 ```
 git branch --show-current   -> main
-git status --short          -> (clean; 17 commits ahead of the V1 baseline)
+git status --short          -> (clean; 18 commits ahead of the V1 baseline)
 pnpm run lint                -> PASS (no output = no violations)
 pnpm run typecheck            -> PASS (5/5 packages)
-pnpm test                    -> PASS (47 test files, 413 tests)
+pnpm test                    -> PASS (48 test files, 425 tests)
 pnpm run build                 -> PASS (5/5 packages)
 ```
 
@@ -36,13 +35,15 @@ pnpm run build                 -> PASS (5/5 packages)
 | WEB-CORS-001 | HEADERS | LOW (added V1.2.5, passive-only) |
 | WEB-CSP-002 | HEADERS | MEDIUM (added V1.2.6, NOT_APPLICABLE when no CSP) |
 | WEB-CSP-003 | HEADERS | LOW (added V1.2.6, NOT_APPLICABLE when no CSP) |
+| WEB-HSTS-002 | TRANSPORT | LOW/INFO, graded (added V1.2.7, NOT_APPLICABLE when no valid HSTS) |
 
-15 rules. The original 8's behavior is unchanged (byte-for-byte, aside from
+16 rules. The original 8's behavior is unchanged (byte-for-byte, aside from
 the V1.1 Referrer-Policy bug fix, which was a documented correction to
-match the real spec, not a policy change); WEB-CSP-001 itself is also
-unchanged - the deep-analysis checks got new, stable IDs rather than being
-folded into it. `RULESET_VERSION` is `1.2.2`; `scoringVersion` is untouched
-by any of these additions - only the ruleset grew, not the scoring formula.
+match the real spec, not a policy change); WEB-CSP-001 and WEB-HSTS-001 are
+also both unchanged - each deep-analysis pass got new, stable IDs rather
+than being folded into the existing one. `RULESET_VERSION` is `1.2.3`;
+`scoringVersion` is untouched by any of these additions - only the ruleset
+grew, not the scoring formula.
 
 ## Existing contracts
 
@@ -54,11 +55,12 @@ V1.2.1), `CookieObservation`, `TlsCertificateObservation`,
 `RuleContext`, `RuleResult`, `SecurityScore`. `HttpObservation`/
 `ScanObservations` are internal-only (never serialized into the public
 `ScanResult` JSON contract), so adding a required field to `HttpObservation`
-was not a breaking change to any consumer-facing contract. WEB-CORS-001
-and WEB-CSP-002/WEB-CSP-003 introduced no new contract types - all three
-read headers already present in `HttpObservation.headers` (the CSP pair via
-a new internal parser, `packages/security-rules/src/util/csp.ts`, not a new
-observation type).
+was not a breaking change to any consumer-facing contract. WEB-CORS-001,
+WEB-CSP-002/WEB-CSP-003, and WEB-HSTS-002 introduced no new contract
+types at all - every one of them reads headers already present in
+`HttpObservation.headers` (the CSP pair via a new internal parser,
+`packages/security-rules/src/util/csp.ts`; HSTS deep analysis via a
+directive-matching helper added to the existing `headers/hsts.ts`).
 
 ## Existing security controls
 
@@ -67,10 +69,10 @@ redirect-chain re-validation, centralized network limits, credential/token
 header redaction, `AbortSignal` cancellation, atomic `--output` writes
 (all V1.1), plus a documented, narrow, deliberate exception for cookie
 *structure* (never value) since V1.2.1 - see `docs/SECURITY_MODEL.md` and
-`docs/DATA_HANDLING.md`. WEB-CORS-001 and WEB-CSP-002/003 make no
-additional request and send no additional header of their own - all three
-are pure reads of the existing single-request acquisition, introducing no
-new network surface at all.
+`docs/DATA_HANDLING.md`. WEB-CORS-001, WEB-CSP-002/003, and WEB-HSTS-002
+make no additional request and send no additional header of their own -
+all are pure reads of the existing single-request acquisition, introducing
+no new network surface at all.
 
 ## Test counts
 
@@ -78,9 +80,9 @@ new network surface at all.
 - V1.1: 333 test cases, 37 files.
 - V1.2.1-V1.2.4: 375 test cases, 43 files.
 - V1.2.5: 386 test cases, 44 files.
-- V1.2.6 (current): 413 test cases, 47 files - adds WEB-CSP-002 golden
-  tests (13), WEB-CSP-003 golden tests (9), and a dedicated CSP-parser
-  fuzz file (5).
+- V1.2.6: 413 test cases, 47 files.
+- V1.2.7 (current): 425 test cases, 48 files - adds WEB-HSTS-002 golden
+  tests (12).
 
 ## Existing docs
 
@@ -88,37 +90,35 @@ new network surface at all.
 `docs/HARDENING_REVIEW.md`, `docs/DEPENDENCY_AUDIT.md`,
 `docs/DATA_HANDLING.md`, `docs/PERFORMANCE_BASELINE.md`,
 `docs/BACKLOG.md`, `CHANGELOG.md`, `docs/releases/V1_1_REPORT.md`, this
-file - all updated through V1.2.6 where relevant.
+file - all updated through V1.2.7 where relevant.
 
 ## CURRENT_VERSION
 
-**V1.2.6, certified green.** All gates pass (413/413 tests). The two
-"well-configured response" golden fixtures were deliberately and
-documentedly updated (not silently patched) to add `object-src 'none';
-base-uri 'self'; form-action 'self'` to their CSP, and no existing rule's
-behavior changed (WEB-CSP-001 in particular is byte-for-byte unchanged).
+**V1.2.7, certified green.** All gates pass (425/425 tests). No existing
+golden fixture needed updating this subphase - every "well-configured"
+fixture's HSTS value already includes `includeSubDomains` and never
+declares `preload`, so WEB-HSTS-002 produced zero drift. WEB-HSTS-001 is
+byte-for-byte unchanged.
 
 ## NEXT_VERSION
 
-The remaining V1.2 subphases, in order: **V1.2.7 (HSTS deep analysis** -
-`includeSubDomains`/`preload`/malformed values, beyond the current
-max-age-only grading**)**, **V1.2.8 (redirect quality** - unexpected
-downgrades, redirect chain complexity as its own signal**)**, then the
-**V1.2 GATE** (full regression against V1-equivalent fixtures before
-V1.3 - TLS/PKI - begins). Both remaining subphases are now smaller and
-better-precedented than V1.2.6 was (HSTS already has a graded rule to
-extend, similar in shape to today's WEB-HSTS-001; redirect quality reuses
-the existing `RedirectObservation` contract without needing a CSP-scale new
-parser).
+**V1.2.8 (redirect quality)** is the last individual V1.2 subphase:
+unexpected HTTPS->HTTP downgrades, same-host vs cross-host redirect
+behavior, and redirect chain complexity as its own signal (not just the
+existing hard hop-count cap) - reusing the existing `RedirectObservation`
+contract, no new parser needed. After that, the **V1.2 GATE**: a full
+regression pass confirming the original V1 findings are unchanged except
+where intentional/versioned/documented/tested, before V1.3 (TLS/PKI)
+begins.
 
 ## BLOCKERS
 
-None technical. V1.2.6 - the largest remaining V1.2 subphase - is now done,
-which changes the practical calculus from the last checkpoint: V1.2.7 and
-V1.2.8 are comparatively small, well-precedented, single-rule-family
-subphases, and the V1.2 GATE after them is a regression pass, not new
-design work. Recommended: continue through V1.2.7 -> V1.2.8 -> the V1.2
-GATE in this same pass, and treat the V1.2 GATE's completion (all of V1.2
-certified green) as the next natural checkpoint, since V1.3 onward (TLS/PKI,
-DNS, Email, HTML, Certificate Transparency) is where the roadmap moves into
-genuinely new subsystems rather than incremental header-rule additions.
+None technical. V1.2.8 is the smallest and most self-contained of the
+remaining V1.2 subphases (it grades an existing observation type rather
+than adding a new parser), and the V1.2 GATE after it is a regression pass,
+not new design work - both are lower-risk than V1.2.6/V1.2.7 were.
+Recommended: complete V1.2.8 and the V1.2 GATE in this same pass, then
+treat "all of V1.2 certified green" as the next natural checkpoint, since
+V1.3 onward (TLS/PKI, DNS, Email, HTML, Certificate Transparency) is where
+the roadmap moves into genuinely new subsystems rather than incremental
+header-rule additions.

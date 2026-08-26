@@ -4,6 +4,39 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.2.7 - HSTS deep analysis
+
+A small, well-precedented subphase - HSTS already had a graded rule
+(WEB-HSTS-001) to extend, and this follows the same "new stable ID rather
+than mutating the existing one" pattern V1.2.6 established for CSP.
+
+### Added
+
+- `WEB-HSTS-002`: flags an already-valid HSTS policy (non-zero, parseable
+  max-age) that omits `includeSubDomains` (LOW), and separately - only for
+  a site that has already declared `preload` - flags when the policy
+  doesn't meet the browser HSTS preload list's own published minimums
+  (max-age >= 1 year AND `includeSubDomains`; INFO, since this is an
+  intent-vs-configuration consistency note, not a reduction in the site's
+  actual baseline protection). `NOT_APPLICABLE` (not "zero findings")
+  whenever HSTS is missing or disabled entirely, so that root cause stays
+  WEB-HSTS-001's own finding, never double-counted. Never recommends
+  adopting preload itself, per the roadmap's explicit constraint - it only
+  checks consistency for a site that already asked for it.
+- `hasHstsDirective()` exported from `headers/hsts.ts` (exact,
+  case-insensitive directive-name matching for `includeSubDomains`/
+  `preload`, deliberately not a substring match) and reused by
+  `headers/hsts-deep.ts`, alongside the existing `parseMaxAge()`, now also
+  exported for reuse rather than duplicated.
+- 12 new golden tests.
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.2.2` -> `1.2.3` (1 rule added).
+- No existing golden fixture needed updating - every "well-configured"
+  fixture's HSTS value already includes `includeSubDomains` and never
+  declares `preload`, so this addition produced zero drift.
+
 ## V1.2.6 - CSP deep analysis
 
 The largest remaining V1.2 subphase, split into two new, stable rule IDs

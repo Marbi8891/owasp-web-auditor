@@ -7,9 +7,23 @@ const RULE_ID = "WEB-HSTS-001";
 const RULE_VERSION = 1;
 const RECOMMENDED_MIN_MAX_AGE_SECONDS = 15_552_000; // 180 days
 
-function parseMaxAge(hsts: string): number | undefined {
+export function parseMaxAge(hsts: string): number | undefined {
   const match = /max-age\s*=\s*"?(\d+)"?/i.exec(hsts);
   return match?.[1] !== undefined ? Number(match[1]) : undefined;
+}
+
+/**
+ * Exact, case-insensitive directive-name check for HSTS's two valueless
+ * flags (includeSubDomains/preload) - deliberately NOT a substring match,
+ * so a max-age value or an unrelated future directive can never
+ * accidentally contain these letters and be mistaken for the flag. Shared
+ * with WEB-HSTS-002 (V1.2.7) rather than duplicated.
+ */
+export function hasHstsDirective(hsts: string, name: "includesubdomains" | "preload"): boolean {
+  return hsts
+    .split(";")
+    .map((part) => part.trim().toLowerCase())
+    .some((part) => part === name);
 }
 
 function buildFinding(

@@ -30,8 +30,6 @@ deferred.
 
 ## P2
 
-- **HSTS deep analysis** (`includeSubDomains`, `preload`, malformed values)
-  beyond the current max-age-only grading - V1.2.7.
 - **Redirect quality analysis** (unexpected downgrade, redirect chain
   complexity as its own signal, not just a hard cap) - V1.2.8.
 - **JSON Schema for the CLI's JSON output** (`schemas/scan-result.schema.json`,

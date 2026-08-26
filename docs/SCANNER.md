@@ -74,16 +74,18 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-CORS-001 | HEADERS | LOW | `Access-Control-Allow-Origin: *` combined with `Access-Control-Allow-Credentials: true` |
 | WEB-CSP-002 | HEADERS | MEDIUM | Effective CSP script directive allows `unsafe-eval`, a bare wildcard, or `unsafe-inline` with no nonce/hash fallback |
 | WEB-CSP-003 | HEADERS | LOW | Present CSP leaves `object-src` (or `default-src` fallback), `base-uri`, or `form-action` undeclared or wildcarded |
+| WEB-HSTS-002 | TRANSPORT | LOW (INFO for preload-eligibility) | Valid HSTS missing `includeSubDomains`, or declaring `preload` without meeting its minimums |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
 grading for TLS-CERT-001 and the max-age grading for WEB-HSTS-001, is in the
 rule source files under `packages/security-rules/src/`.
 
-**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 7 more since:
+**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 8 more since:
 V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, V1.2.5's
-WEB-CORS-001, then V1.2.6's WEB-CSP-002/WEB-CSP-003 pair** - see
-`RULESET_VERSION` in `packages/security-rules/src/index.ts` (now `1.2.2`),
+WEB-CORS-001, V1.2.6's WEB-CSP-002/WEB-CSP-003 pair, then V1.2.7's
+WEB-HSTS-002** - see `RULESET_VERSION` in
+`packages/security-rules/src/index.ts` (now `1.2.3`),
 bumped for each addition per this project's own contract-versioning rule
 (adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
 formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
@@ -127,9 +129,20 @@ primitive this scanner cannot observe. It deliberately does not duplicate
 are narrow and intentionally partial, not a full CSP grammar - see
 `packages/security-rules/src/util/csp.ts`'s own doc comment - and are
 fuzz-tested (`fuzz-csp.test.ts`) to never throw or hang on adversarial CSP
-values. Still not implemented: DNSSEC, SPF/DKIM/DMARC, fingerprinting,
+values. WEB-HSTS-002 extends HSTS grading without touching WEB-HSTS-001: it is
+`NOT_APPLICABLE` whenever HSTS is missing or disabled entirely (that root
+cause stays WEB-HSTS-001's own finding), and only then checks whether an
+already-valid policy also declares `includeSubDomains` (LOW if absent) and,
+only for a site that has ALREADY declared `preload`, whether the policy
+meets the browser preload list's own published minimums - max-age >= 1
+year and `includeSubDomains` (INFO if not, since this is an
+intent-vs-configuration consistency note, not a reduction in the site's
+actual baseline protection). It never suggests adopting preload itself, per
+the roadmap's own explicit constraint.
+
+Still not implemented: DNSSEC, SPF/DKIM/DMARC, fingerprinting,
 subdomains, mixed content, SRI, arbitrary-origin CORS reflection detection,
-and HSTS deep analysis beyond the current presence/max-age checks - see
+CSP style-src analysis, and redirect quality analysis - see
 `docs/BACKLOG.md` for the roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
@@ -173,7 +186,7 @@ releases (spec #27). See `packages/security-rules/src/fingerprint.ts`.
   always 0 (spec #24/#32) - low-confidence signal is visible, never
   score-affecting.
 - The final score is `clamp(0, 100, 100 - sum(effectivePenalty))`.
-- Coverage is the fraction of `RULESET` (currently 15 rules) that reached
+- Coverage is the fraction of `RULESET` (currently 16 rules) that reached
   `EVALUATED`, `PARTIAL`, or `NOT_APPLICABLE` (i.e. a real conclusion was
   reached, including "does not apply"). Only genuine acquisition failures
   (`FAILED`/`UNKNOWN`) reduce coverage. This is computed against
