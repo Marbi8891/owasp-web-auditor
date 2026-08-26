@@ -77,6 +77,22 @@ describe("computeScore", () => {
     }
   });
 
+  it("documents (does not fix here) the zero-coverage/100-score interaction: value=100 with coverage=0 is mathematically correct, honesty is enforced at the CLI display layer (spec #25)", () => {
+    // With zero findings (the ONLY way coverage can be 0 - see
+    // util/not-evaluated.ts: FAILED/UNKNOWN/NOT_APPLICABLE always carry
+    // findings: []), the penalty-based formula correctly computes 100: zero
+    // evidence of a problem is not the same claim as "verified secure", and
+    // conflating them into a single number would throw away the very
+    // distinction `coverage` exists to preserve. The presentation fix - never
+    // showing a bare "100/100" for a 0%-coverage scan - lives in
+    // apps/cli/format-human.ts (see apps/cli/test/format.test.ts's
+    // "SECURITY INVARIANT" test), not here.
+    const allFailed = [makeEvaluation({ status: "FAILED" }), makeEvaluation({ status: "UNKNOWN" })];
+    const score = computeScore([], allFailed);
+    expect(score.value).toBe(100);
+    expect(score.coverage).toBe(0);
+  });
+
   it("carries the coverage value through unchanged", () => {
     const evaluations = [
       makeEvaluation({ status: "EVALUATED" }),
@@ -103,5 +119,44 @@ describe("computeCoverage", () => {
 
   it("handles an empty ruleset without dividing by zero", () => {
     expect(computeCoverage([])).toBe(0);
+  });
+
+  describe("monotonicity invariant (spec #24): coverage must never increase when a check gets WORSE", () => {
+    const STATUSES = ["EVALUATED", "PARTIAL", "NOT_APPLICABLE", "FAILED", "UNKNOWN"] as const;
+    const COVERED = new Set(["EVALUATED", "PARTIAL", "NOT_APPLICABLE"]);
+
+    it("downgrading any single evaluation from a covered status to FAILED/UNKNOWN never increases coverage", () => {
+      for (const baseline of STATUSES) {
+        for (const worse of ["FAILED", "UNKNOWN"] as const) {
+          const before = [makeEvaluation({ status: baseline }), makeEvaluation({ status: "EVALUATED" })];
+          const after = [makeEvaluation({ status: worse }), makeEvaluation({ status: "EVALUATED" })];
+          expect(computeCoverage(after)).toBeLessThanOrEqual(computeCoverage(before));
+        }
+      }
+    });
+
+    it("upgrading a FAILED/UNKNOWN evaluation to any covered status never decreases coverage", () => {
+      for (const worse of ["FAILED", "UNKNOWN"] as const) {
+        for (const better of STATUSES) {
+          if (!COVERED.has(better)) continue;
+          const before = [makeEvaluation({ status: worse }), makeEvaluation({ status: "EVALUATED" })];
+          const after = [makeEvaluation({ status: better }), makeEvaluation({ status: "EVALUATED" })];
+          expect(computeCoverage(after)).toBeGreaterThanOrEqual(computeCoverage(before));
+        }
+      }
+    });
+
+    it("adding one more FAILED evaluation to an otherwise-fully-covered set strictly lowers coverage below 1", () => {
+      const fullyCovered = [makeEvaluation({ status: "EVALUATED" }), makeEvaluation({ status: "NOT_APPLICABLE" })];
+      expect(computeCoverage(fullyCovered)).toBe(1);
+      const withOneFailure = [...fullyCovered, makeEvaluation({ status: "FAILED" })];
+      expect(computeCoverage(withOneFailure)).toBeLessThan(1);
+    });
+
+    it("PARTIAL counts as covered exactly like EVALUATED - a rule that did SOME work is not penalized as if it did none", () => {
+      const allEvaluated = [makeEvaluation({ status: "EVALUATED" }), makeEvaluation({ status: "EVALUATED" })];
+      const onePartial = [makeEvaluation({ status: "PARTIAL" }), makeEvaluation({ status: "EVALUATED" })];
+      expect(computeCoverage(onePartial)).toBe(computeCoverage(allEvaluated));
+    });
   });
 });

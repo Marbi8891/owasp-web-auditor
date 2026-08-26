@@ -40,6 +40,32 @@ describe("formatHuman", () => {
     expect(text).toContain("Coverage: 100%");
   });
 
+  it("SECURITY INVARIANT: a 0%-coverage scan (all checks failed) never shows a bare '100/100' - that would look like a clean bill of health", () => {
+    const result = makeResult({
+      status: "FAILED",
+      evaluations: [
+        { ruleId: "WEB-CSP-001", ruleVersion: 1, status: "FAILED", error: { code: "NETWORK_ACQUISITION_FAILED", message: "connection refused" } }
+      ],
+      findings: [],
+      score: { value: 100, startingScore: 100, coverage: 0, penalties: [], ignoredLowConfidenceFindings: 0, scoringVersion: 1 }
+    });
+    const text = formatHuman(result);
+    expect(text).not.toMatch(/Security score:\s*100\/100/);
+    expect(text).not.toContain("No findings were detected");
+    expect(text.toLowerCase()).toContain("not available");
+    expect(text.toLowerCase()).not.toMatch(/this site is secure/);
+  });
+
+  it("a partial-coverage scan still shows the numeric score alongside coverage - only the 0%-coverage case gets the special treatment", () => {
+    const result = makeResult({
+      status: "PARTIAL",
+      score: { value: 100, startingScore: 100, coverage: 0.5, penalties: [], ignoredLowConfidenceFindings: 0, scoringVersion: 1 }
+    });
+    const text = formatHuman(result);
+    expect(text).toContain("Security score: 100/100");
+    expect(text).toContain("Coverage: 50%");
+  });
+
   it("lists findings with severity, evidence and remediation", () => {
     const result = makeResult({
       findings: [
