@@ -1,0 +1,20 @@
+{
+  "name": "@owasp-web-auditor/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "owasp-web-auditor": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@owasp-web-auditor/contracts": "workspace:*",
+    "@owasp-web-auditor/scanner-core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

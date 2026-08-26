@@ -1,0 +1,26 @@
+{
+  "name": "@owasp-web-auditor/scanner-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@owasp-web-auditor/contracts": "workspace:*",
+    "@owasp-web-auditor/security-rules": "workspace:*",
+    "@owasp-web-auditor/scoring": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}
