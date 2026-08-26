@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { rename, rm, writeFile } from "node:fs/promises";
 import type { Finding, ScanResult } from "@owasp-web-auditor/contracts";
 import { InvalidTargetError, scan } from "@owasp-web-auditor/scanner-core";
 import { CliArgError, parseArgs } from "./args.js";
@@ -27,6 +28,30 @@ function exceedsThreshold(findings: Finding[]): boolean {
 function determineExitCode(result: ScanResult): number {
   if (result.status === "FAILED") return EXIT_SCANNER_FAILURE;
   return exceedsThreshold(result.findings) ? EXIT_THRESHOLD_EXCEEDED : EXIT_OK;
+}
+
+/**
+ * Writes `content` to `path` atomically (spec #35): write to a sibling temp
+ * file first, then `rename()` it into place. `rename` within the same
+ * filesystem is atomic on POSIX and Windows alike, so a reader can never
+ * observe a partially-written report, and a crash mid-write leaves only an
+ * orphaned `.tmp-*` file next to the target rather than a corrupt one AT the
+ * target path. No fsync: for a CLI report file (not a database), the
+ * rename's atomicity is what actually matters here, and fsync would be
+ * over-engineering a guarantee this tool doesn't need (spec #35: "sin
+ * sobreingeniería").
+ */
+async function writeReportFile(path: string, content: string): Promise<void> {
+  const tempPath = `${path}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
+  try {
+    await writeFile(tempPath, content, "utf8");
+    await rename(tempPath, path);
+  } catch (err) {
+    await rm(tempPath, { force: true }).catch(() => {
+      // Best-effort cleanup only - the original error below is what matters.
+    });
+    throw err;
+  }
 }
 
 async function main(): Promise<number> {
@@ -59,7 +84,15 @@ async function main(): Promise<number> {
   const report = args.format === "json" ? formatJson(result) : formatHuman(result);
 
   if (args.output) {
-    await writeFile(args.output, report + "\n", "utf8");
+    try {
+      await writeReportFile(args.output, report + "\n");
+    } catch (err) {
+      // Never let a bad --output path (missing directory, no permission)
+      // surface a raw stack trace or Node's internal error object - just
+      // the message, on stderr, same as every other CLI-level failure.
+      console.error(`Could not write report to "${args.output}": ${err instanceof Error ? err.message : "unknown error"}`);
+      return EXIT_SCANNER_FAILURE;
+    }
     console.error(`Report written to ${args.output}`);
   } else {
     // stdout carries ONLY the report (pure JSON when --format json); all
