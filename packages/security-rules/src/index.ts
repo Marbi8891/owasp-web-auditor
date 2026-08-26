@@ -15,19 +15,22 @@ import { corsRule } from "./headers/cors.js";
 import { cspUnsafeScriptRule } from "./headers/csp-unsafe-script.js";
 import { cspDirectivesRule } from "./headers/csp-directives.js";
 import { hstsDeepRule } from "./headers/hsts-deep.js";
+import { redirectQualityRule } from "./http/redirect-quality.js";
 
 /**
  * The full, ordered ruleset. V1 shipped exactly 8 rules (spec #19/#20 of
  * the V1.1 hardening pass explicitly froze this at 8 for that phase). V1.2
  * begins the roadmap's planned expansion; WEB-COOKIES-001 (V1.2.1), the
  * CORP/COOP/COEP trio (V1.2.2-V1.2.4), WEB-CORS-001 (V1.2.5), the
- * WEB-CSP-002/WEB-CSP-003 pair (V1.2.6, CSP deep analysis), and
- * WEB-HSTS-002 (V1.2.7, HSTS deep analysis) are additions since, tracked
- * via RULESET_VERSION below. WEB-CSP-001 and WEB-HSTS-001 themselves are
- * unchanged - each deep-analysis check got a new, stable ID rather than
- * being folded into the existing one, per the roadmap's own "keep IDs
- * stable, split logically distinct problems into separate rule IDs"
- * guidance.
+ * WEB-CSP-002/WEB-CSP-003 pair (V1.2.6, CSP deep analysis), WEB-HSTS-002
+ * (V1.2.7, HSTS deep analysis), and WEB-REDIRECT-001 (V1.2.8, redirect
+ * quality) are additions since, tracked via RULESET_VERSION below.
+ * WEB-CSP-001 and WEB-HSTS-001 themselves are unchanged - each
+ * deep-analysis check got a new, stable ID rather than being folded into
+ * the existing one, per the roadmap's own "keep IDs stable, split
+ * logically distinct problems into separate rule IDs" guidance. This
+ * completes V1.2's individual subphases; the V1.2 GATE regression pass
+ * follows.
  */
 export const RULESET: SecurityRule[] = [
   httpsRedirectRule,
@@ -45,11 +48,12 @@ export const RULESET: SecurityRule[] = [
   corsRule,
   cspUnsafeScriptRule,
   cspDirectivesRule,
-  hstsDeepRule
+  hstsDeepRule,
+  redirectQualityRule
 ];
 
 /** Bump whenever a rule is added, removed, or has an evaluate()/severity change that alters output. */
-export const RULESET_VERSION = "1.2.3";
+export const RULESET_VERSION = "1.2.4";
 
 export { httpsRedirectRule } from "./http/https-redirect.js";
 export { tlsCertificateRule } from "./tls/cert.js";
@@ -67,4 +71,5 @@ export { corsRule } from "./headers/cors.js";
 export { cspUnsafeScriptRule } from "./headers/csp-unsafe-script.js";
 export { cspDirectivesRule } from "./headers/csp-directives.js";
 export { hstsDeepRule } from "./headers/hsts-deep.js";
+export { redirectQualityRule } from "./http/redirect-quality.js";
 export { computeFingerprint } from "./fingerprint.js";

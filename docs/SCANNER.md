@@ -75,17 +75,19 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-CSP-002 | HEADERS | MEDIUM | Effective CSP script directive allows `unsafe-eval`, a bare wildcard, or `unsafe-inline` with no nonce/hash fallback |
 | WEB-CSP-003 | HEADERS | LOW | Present CSP leaves `object-src` (or `default-src` fallback), `base-uri`, or `form-action` undeclared or wildcarded |
 | WEB-HSTS-002 | TRANSPORT | LOW (INFO for preload-eligibility) | Valid HSTS missing `includeSubDomains`, or declaring `preload` without meeting its minimums |
+| WEB-REDIRECT-001 | TRANSPORT | HIGH (INFO for long chains) | Redirect chain downgrades HTTPS->HTTP mid-chain, or has 3+ hops |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
 grading for TLS-CERT-001 and the max-age grading for WEB-HSTS-001, is in the
 rule source files under `packages/security-rules/src/`.
 
-**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 8 more since:
+**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 9 more since:
 V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, V1.2.5's
-WEB-CORS-001, V1.2.6's WEB-CSP-002/WEB-CSP-003 pair, then V1.2.7's
-WEB-HSTS-002** - see `RULESET_VERSION` in
-`packages/security-rules/src/index.ts` (now `1.2.3`),
+WEB-CORS-001, V1.2.6's WEB-CSP-002/WEB-CSP-003 pair, V1.2.7's WEB-HSTS-002,
+then V1.2.8's WEB-REDIRECT-001 - completing V1.2's individual subphases**
+- see `RULESET_VERSION` in `packages/security-rules/src/index.ts`
+(now `1.2.4`),
 bumped for each addition per this project's own contract-versioning rule
 (adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
 formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
@@ -140,9 +142,23 @@ intent-vs-configuration consistency note, not a reduction in the site's
 actual baseline protection). It never suggests adopting preload itself, per
 the roadmap's own explicit constraint.
 
+WEB-REDIRECT-001 grades the already-collected redirect chain(s)
+(`http.redirects`, and `httpProbe.redirects` only when it is genuinely a
+different chain) for two narrow facts: a mid-chain HTTPS-to-HTTP downgrade
+(HIGH - the same severity tier as WEB-HTTPS-001, since a plaintext hop
+reopens the identical interception window regardless of where in the chain
+it happens), and a chain of 3 or more hops (INFO, a hygiene/complexity
+signal only, well below the scanner's own 5-hop hard failure cap). It
+deliberately does NOT flag a redirect merely for changing host - cross-host
+redirects (a marketing domain to an app domain, a CDN alias) are common and
+legitimate, and grading them without external context (threat
+intelligence, an allowlist) this scanner doesn't have would be exactly the
+"legitimate business redirect decision flagged without risk evidence" the
+roadmap explicitly warns against.
+
 Still not implemented: DNSSEC, SPF/DKIM/DMARC, fingerprinting,
 subdomains, mixed content, SRI, arbitrary-origin CORS reflection detection,
-CSP style-src analysis, and redirect quality analysis - see
+CSP style-src analysis, and cross-host redirect risk scoring - see
 `docs/BACKLOG.md` for the roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
@@ -186,7 +202,7 @@ releases (spec #27). See `packages/security-rules/src/fingerprint.ts`.
   always 0 (spec #24/#32) - low-confidence signal is visible, never
   score-affecting.
 - The final score is `clamp(0, 100, 100 - sum(effectivePenalty))`.
-- Coverage is the fraction of `RULESET` (currently 16 rules) that reached
+- Coverage is the fraction of `RULESET` (currently 17 rules) that reached
   `EVALUATED`, `PARTIAL`, or `NOT_APPLICABLE` (i.e. a real conclusion was
   reached, including "does not apply"). Only genuine acquisition failures
   (`FAILED`/`UNKNOWN`) reduce coverage. This is computed against

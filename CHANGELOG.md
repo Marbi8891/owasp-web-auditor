@@ -4,6 +4,44 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.2.8 - Redirect quality
+
+The last individual V1.2 subphase - grades the already-collected
+`RedirectObservation` data with no new parser or observation type needed.
+Completes V1.2's per-subphase work; the V1.2 GATE regression pass follows.
+
+### Added
+
+- `WEB-REDIRECT-001`: flags a redirect chain (the target's own scheme via
+  `http.redirects`, and the dedicated plain-HTTP entry point via
+  `httpProbe.redirects` only when it is genuinely a different chain) that
+  transitions from `https:` to `http:` mid-chain (HIGH - the same severity
+  tier as WEB-HTTPS-001, since a plaintext hop reopens the identical
+  interception window regardless of where in the chain it occurs), or that
+  has 3 or more hops before its final response (INFO - a hygiene/complexity
+  signal, well below the scanner's own 5-hop hard failure cap, never
+  treated as a security finding on its own).
+- Deliberately does NOT flag a redirect merely for changing host - the
+  rule's own doc comment documents why: cross-host redirects are common and
+  legitimate (marketing-to-app domain, CDN alias, business consolidation),
+  and grading them without external context this scanner doesn't have
+  would be exactly the "legitimate business redirect decision flagged
+  without risk evidence" the roadmap explicitly warns against. Recorded as
+  its own `docs/BACKLOG.md` LATER item (an opt-in, user-provided-allowlist
+  feature, not a default heuristic) rather than implemented.
+- 12 new golden tests, including explicit coverage of the
+  `httpProbe`-equals-`http` dedup rule (no double-reporting the same chain
+  under two origins).
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.2.3` -> `1.2.4` (1 rule added). This
+  completes V1.2's individual subphases (V1.2.1-V1.2.8); the V1.2 GATE
+  regression pass follows next.
+- No existing golden fixture needed updating - no fixture in the suite has
+  a redirect chain with a downgrade or 3+ hops, so this addition produced
+  zero drift.
+
 ## V1.2.7 - HSTS deep analysis
 
 A small, well-precedented subphase - HSTS already had a graded rule

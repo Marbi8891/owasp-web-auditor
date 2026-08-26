@@ -30,8 +30,6 @@ deferred.
 
 ## P2
 
-- **Redirect quality analysis** (unexpected downgrade, redirect chain
-  complexity as its own signal, not just a hard cap) - V1.2.8.
 - **JSON Schema for the CLI's JSON output** (`schemas/scan-result.schema.json`,
   validated in tests) - would make the JSON contract's stability
   machine-verifiable, not just documented in `docs/SCANNER.md`.
@@ -42,6 +40,17 @@ deferred.
 
 ## LATER (real, but not yet justified against current scope)
 
+- **Cross-host redirect risk scoring**: WEB-REDIRECT-001 (V1.2.8)
+  deliberately does NOT flag a redirect for changing host, however many
+  hosts are involved - cross-host redirects (marketing domain to app
+  domain, CDN alias, business domain consolidation) are extremely common
+  and legitimate, and grading them requires external context (threat
+  intelligence, a known-bad-domain list, an explicit customer-provided
+  allowlist of expected destinations) this scanner does not have. A future
+  version could accept an optional, user-provided "expected redirect
+  targets" allowlist and flag departures from it - but that is a
+  fundamentally different, opt-in feature, not a default heuristic, and is
+  not scoped for any currently-planned version.
 - **CSP style-src deep analysis**: WEB-CSP-002 (V1.2.6) grades only the
   effective SCRIPT directive for unsafe-inline/unsafe-eval/wildcard -
   `style-src` (CSS injection) was deliberately left out of this pass, since
@@ -100,7 +109,7 @@ deferred.
 - **Any new rule outside the current roadmap's own sequencing.** The
   original V1.1 hardening pass recorded this constraint as "no 9th rule";
   the ruleset has since grown (with the master prompt's own explicit
-  authorization) to 15 rules across V1.2.1-V1.2.6, so the entry is
+  authorization) to 17 rules across V1.2.1-V1.2.8, so the entry is
   restated here in its real, permanent form: a new check idea always goes
   through the V1.2+ roadmap's own rule-proposal process (CONTRACT ->
   OBSERVATION -> FIXTURE -> RULE -> FINDING -> SCORING -> OUTPUT ->
