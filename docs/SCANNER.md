@@ -71,24 +71,41 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-CORP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Resource-Policy` missing or not `same-origin`/`same-site`/`cross-origin` |
 | WEB-COOP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Opener-Policy` missing or not a recognized value |
 | WEB-COEP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Embedder-Policy` missing or not `unsafe-none`/`require-corp`/`credentialless` |
+| WEB-CORS-001 | HEADERS | LOW | `Access-Control-Allow-Origin: *` combined with `Access-Control-Allow-Credentials: true` |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
 grading for TLS-CERT-001 and the max-age grading for WEB-HSTS-001, is in the
 rule source files under `packages/security-rules/src/`.
 
-**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 4 more since:
-V1.2.1's WEB-COOKIES-001, then V1.2.2-V1.2.4's CORP/COOP/COEP trio** - see
-`RULESET_VERSION` in `packages/security-rules/src/index.ts` (now `1.2.0`),
-bumped for each addition per this project's own contract-versioning rule
-(adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
-formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
-rated above INFO (an unrecognized-but-present value is LOW) - these are
-narrow cross-origin-isolation controls most sites don't need, and their
-absence is the common, compatible default, not a confirmed weakness. Still
-not implemented: CORS, DNSSEC, SPF/DKIM/DMARC, fingerprinting, subdomains,
-mixed content, SRI, and CSP/HSTS deep analysis beyond the current
-presence/max-age checks - see `docs/BACKLOG.md` for the roadmap.
+**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 5 more since:
+V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, then
+V1.2.5's WEB-CORS-001** - see `RULESET_VERSION` in
+`packages/security-rules/src/index.ts` (now `1.2.1`), bumped for each
+addition per this project's own contract-versioning rule (adding a rule
+bumps `rulesetVersion`, not `scoringVersion` - the scoring formula itself is
+unchanged). CORP/COOP/COEP absence is deliberately never rated above INFO
+(an unrecognized-but-present value is LOW) - these are narrow
+cross-origin-isolation controls most sites don't need, and their absence is
+the common, compatible default, not a confirmed weakness.
+
+WEB-CORS-001 is deliberately **passive only**: it never sends a request
+with its own `Origin` header, so it only reads whatever
+`Access-Control-Allow-Origin`/`Access-Control-Allow-Credentials` headers the
+existing single root request already returns unconditionally. It flags
+exactly one combination - a literal wildcard origin paired with
+credentials enabled, which contradicts the CORS spec and which compliant
+browsers refuse to honor - at LOW severity, since the immediate
+browser-enforced risk is small; it is a hygiene/misconfiguration signal, not
+a confirmed exploit. It deliberately does NOT attempt to detect the more
+dangerous "reflects an arbitrary Origin back with credentials enabled"
+pattern, since confirming that requires sending a probing `Origin` header,
+which this phase's own scope excludes (see
+`packages/security-rules/src/headers/cors.ts`'s doc comment and
+`docs/BACKLOG.md`). Still not implemented: DNSSEC, SPF/DKIM/DMARC,
+fingerprinting, subdomains, mixed content, SRI, and CSP/HSTS deep analysis
+beyond the current presence/max-age checks - see `docs/BACKLOG.md` for the
+roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
 declared attributes (name, Secure, HttpOnly, SameSite) - see
@@ -131,10 +148,12 @@ releases (spec #27). See `packages/security-rules/src/fingerprint.ts`.
   always 0 (spec #24/#32) - low-confidence signal is visible, never
   score-affecting.
 - The final score is `clamp(0, 100, 100 - sum(effectivePenalty))`.
-- Coverage is the fraction of the 8 rules that reached `EVALUATED`,
-  `PARTIAL`, or `NOT_APPLICABLE` (i.e. a real conclusion was reached,
-  including "does not apply"). Only genuine acquisition failures
-  (`FAILED`/`UNKNOWN`) reduce coverage.
+- Coverage is the fraction of `RULESET` (currently 13 rules) that reached
+  `EVALUATED`, `PARTIAL`, or `NOT_APPLICABLE` (i.e. a real conclusion was
+  reached, including "does not apply"). Only genuine acquisition failures
+  (`FAILED`/`UNKNOWN`) reduce coverage. This is computed against
+  `RULESET.length` at runtime, not a hardcoded number, so it never drifts
+  when a rule is added or removed.
 - The JSON output's `score` object is a full breakdown - starting score,
   per-finding penalties, ignored-low-confidence count, coverage, and
   `scoringVersion` - never a black box (spec #33).

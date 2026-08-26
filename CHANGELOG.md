@@ -4,6 +4,45 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.2.5 - CORS basic posture
+
+The next V1.2 subphase after the CORP/COOP/COEP trio, following the same
+micro-gate workflow. No new observation type required - like CORP/COOP/COEP,
+this reads headers already present in `HttpObservation.headers`.
+
+### Added
+
+- `WEB-CORS-001`: flags a response that unconditionally sends both a literal
+  wildcard `Access-Control-Allow-Origin: *` and
+  `Access-Control-Allow-Credentials: true` - a combination the CORS spec
+  itself contradicts (browsers refuse to honor it), but which signals a
+  misconfigured/copy-pasted CORS setup. Severity LOW, confidence HIGH.
+  Deliberately **passive only**: never sends a probing `Origin` header of
+  its own, so it reads only what the existing single root request already
+  returns. Does not flag a wildcard origin alone (common, legitimate for
+  public APIs), `Access-Control-Allow-Credentials` alone, or a fixed
+  specific origin combined with credentials (a legitimate pattern this
+  phase cannot distinguish from a reflected one without active probing -
+  see the rule's own doc comment).
+- 11 new golden tests plus the 2 new header names added to the existing
+  fuzz-header-parsers suite.
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.2.0` -> `1.2.1` (1 rule added).
+- No existing golden fixture needed updating - no fixture in the suite sets
+  `Access-Control-Allow-Origin`/`Access-Control-Allow-Credentials`, so this
+  addition produced zero drift in any "well-configured = zero findings"
+  test.
+
+### Known limitations
+
+- Cannot detect the more dangerous "reflects an arbitrary Origin back with
+  credentials enabled" CORS misconfiguration, since confirming that requires
+  sending a probing `Origin` header - explicitly out of scope for this
+  phase (see `docs/BACKLOG.md`'s new "CORS arbitrary-origin-reflection
+  detection" entry).
+
 ## V1.2.2-V1.2.4 - CORP, COOP, COEP
 
 Three narrow, structurally-identical header rules, each following the same

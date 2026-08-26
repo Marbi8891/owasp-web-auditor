@@ -30,9 +30,6 @@ deferred.
 
 ## P2
 
-- **Basic CORS posture** (`Access-Control-Allow-Origin: *` combined with
-  `Access-Control-Allow-Credentials`) - V1.2.5. Explicitly NOT active CORS
-  probing (no offensive payloads) per the roadmap's own constraint.
 - **CSP deep analysis** (enforced vs report-only, `unsafe-inline`,
   `unsafe-eval`, wildcard sources, `nonce`/hash usage) beyond the current
   presence-only check - V1.2.6. Would likely split into multiple stable
@@ -52,6 +49,17 @@ deferred.
 
 ## LATER (real, but not yet justified against current scope)
 
+- **CORS arbitrary-origin-reflection detection**: the genuinely dangerous
+  CORS misconfiguration (a server that reflects any request `Origin` back
+  verbatim in `Access-Control-Allow-Origin` while also setting
+  `Access-Control-Allow-Credentials: true`) requires sending a request with
+  a probing `Origin` header and comparing the echoed value - active
+  probing, deliberately out of scope for V1.2.5's passive-only
+  `WEB-CORS-001`. Surfaced explicitly during V1.2.5 rather than implemented;
+  would need its own rule ID (e.g. `WEB-CORS-002`), its own request-budget
+  accounting (one extra request per scan), and an explicit decision that a
+  benign, non-attacker-controlled test `Origin` value does not count as
+  "offensive" under the roadmap's own no-active-exploitation constraint.
 - **TLS/PKI expansion**: protocol version negotiation (TLS 1.0-1.3),
   cipher suite classification, certificate chain depth, key
   algorithm/size, ALPN observation. Sequenced as V1.3 in the roadmap -

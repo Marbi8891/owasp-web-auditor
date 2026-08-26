@@ -14,6 +14,9 @@ import { makeHttpObservation, makeObservations, makeTarget } from "./helpers.js"
  * None of these should ever throw, hang, or return a malformed RuleResult,
  * no matter how garbled the header value is - a hostile or merely broken
  * server is exactly the kind of thing this scanner points itself at.
+ * WEB-CORS-001 (V1.2.5) reads two headers together (Access-Control-Allow-Origin and
+ * Access-Control-Allow-Credentials), so the "all header slots simultaneously" case below is what actually
+ * exercises its combined-value logic.
  *
  * This does NOT re-verify specific findings/severities (golden/*.test.ts
  * already does that with hand-picked edge cases) - it only asserts the
@@ -34,7 +37,9 @@ const FUZZED_HEADER_NAMES = [
   "permissions-policy",
   "cross-origin-resource-policy",
   "cross-origin-opener-policy",
-  "cross-origin-embedder-policy"
+  "cross-origin-embedder-policy",
+  "access-control-allow-origin",
+  "access-control-allow-credentials"
 ];
 
 const VALID_STATUSES = new Set(["EVALUATED", "PARTIAL", "NOT_APPLICABLE", "FAILED", "UNKNOWN"]);
