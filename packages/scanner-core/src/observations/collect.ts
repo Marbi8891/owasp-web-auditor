@@ -1,9 +1,16 @@
 import type { ScanObservations, ScanTarget } from "@owasp-web-auditor/contracts";
 import { toSafeError } from "../errors.js";
-import { fetchWithRedirects, type FetchTestOptions } from "../http/fetch.js";
+import { fetchWithRedirects, type FetchOptions } from "../http/fetch.js";
 import type { NetworkLimits } from "../http/limits.js";
 import { resolveSafely } from "../target/resolve.js";
 import { inspectTlsCertificate } from "../tls/inspect.js";
+
+/**
+ * TLS-specific extras that don't belong on the general-purpose `FetchOptions`
+ * shape: an injectable clock for deterministic certificate time-boundary
+ * tests (spec #13). `now` is TEST-ONLY - `scan()` never passes it.
+ */
+export type CollectObservationsOptions = FetchOptions & { now?: () => number };
 
 /**
  * Acquisition orchestration. Every step is independently fault-tolerant:
@@ -11,18 +18,24 @@ import { inspectTlsCertificate } from "../tls/inspect.js";
  * DID succeed (e.g. HTTP headers) - see INVARIANT in docs/SECURITY_MODEL.md.
  * Interpretation of these facts happens exclusively in security-rules.
  *
- * `testOptions` is a TEST-ONLY escape hatch (see http/fetch.ts) - `scan()`
- * never passes it, so it is unreachable from the CLI or the public API.
+ * `options.allowedTestOrigins` is a TEST-ONLY escape hatch (see http/fetch.ts)
+ * - `scan()` never passes it, so it is unreachable from the CLI or the public
+ * API. `options.signal` and body-consumption policy ARE real, production
+ * behavior: none of the 8 V1 rules need body content, so this is the one
+ * place that decides `consumeBody: false` for every request the scanner
+ * issues (spec #49) - a compressed response can never behave like a zip
+ * bomb here because no bytes past the headers are ever read from the socket.
  */
 export async function collectObservations(
   target: ScanTarget,
   limits: NetworkLimits,
-  testOptions?: FetchTestOptions
+  options?: CollectObservationsOptions
 ): Promise<ScanObservations> {
   const observations: ScanObservations = {};
+  const fetchOptions: FetchOptions = { ...options, consumeBody: options?.consumeBody ?? false };
 
   try {
-    observations.http = await fetchWithRedirects(target.origin + "/", limits, testOptions);
+    observations.http = await fetchWithRedirects(target.origin + "/", limits, fetchOptions);
   } catch (err) {
     observations.httpError = toSafeError(err);
   }
@@ -38,7 +51,7 @@ export async function collectObservations(
       observations.httpProbe = await fetchWithRedirects(
         `http://${bracketIfIpv6(target.hostname)}/`,
         limits,
-        testOptions
+        fetchOptions
       );
     } catch (err) {
       observations.httpProbeError = toSafeError(err);
@@ -51,9 +64,15 @@ export async function collectObservations(
       const finalUrl = new URL(observations.http!.finalUrl);
       const finalHostname = finalUrl.hostname.replace(/^\[/, "").replace(/\]$/, "");
       const finalPort = finalUrl.port ? Number(finalUrl.port) : 443;
-      const skipPolicyCheck = testOptions?.allowedTestOrigins?.has(finalUrl.host) ?? false;
-      const resolution = await resolveSafely(finalHostname, limits.dnsTimeoutMs, { skipPolicyCheck });
-      observations.tls = await inspectTlsCertificate(finalHostname, finalPort, resolution.pinned, limits.connectTimeoutMs);
+      const skipPolicyCheck = options?.allowedTestOrigins?.has(finalUrl.host) ?? false;
+      const resolution = await resolveSafely(finalHostname, limits.dnsTimeoutMs, {
+        skipPolicyCheck,
+        ...(options?.signal ? { signal: options.signal } : {})
+      });
+      observations.tls = await inspectTlsCertificate(finalHostname, finalPort, resolution.pinned, limits.connectTimeoutMs, {
+        ...(options?.signal ? { signal: options.signal } : {}),
+        ...(options?.now ? { now: options.now } : {})
+      });
     } catch (err) {
       observations.tlsError = toSafeError(err);
     }

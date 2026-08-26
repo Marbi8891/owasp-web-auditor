@@ -19,6 +19,13 @@ export const SCANNER_VERSION = "0.1.0";
 export type ScanOptions = {
   url: string;
   limits?: Partial<NetworkLimits>;
+  /**
+   * Optional cancellation (spec #46). Aborting closes any in-flight sockets
+   * (HTTP requests, DNS lookups, TLS handshakes) rather than leaving them to
+   * time out on their own, and `scan()` rejects with a `NetworkAcquisitionError`
+   * whose `code` is `"ABORTED"`.
+   */
+  signal?: AbortSignal;
 };
 
 function deriveScanStatus(evaluations: CheckEvaluation[]): ScanStatus {
@@ -78,7 +85,9 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   const limits: NetworkLimits = { ...DEFAULT_LIMITS, ...options.limits };
 
   const target = normalizeTarget(options.url);
-  const observations = await collectObservations(target, limits);
+  const observations = await collectObservations(target, limits, {
+    ...(options.signal ? { signal: options.signal } : {})
+  });
   const { evaluations, findings } = runRuleset(target, observations);
 
   const score = computeScore(findings, evaluations);

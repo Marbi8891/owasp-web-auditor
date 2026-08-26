@@ -30,10 +30,31 @@ export class BlockedTargetError extends ScannerError {
   }
 }
 
+/**
+ * Discriminated sub-codes for NetworkAcquisitionError. Spec #36 explicitly
+ * prefers a discriminated union of codes over a proliferation of exception
+ * classes - callers that need to distinguish failure modes (tests,
+ * `evaluations[].error.code` in the CLI/JSON output) match on `.code`
+ * rather than on `instanceof`.
+ */
+export const NETWORK_ERROR_CODES = [
+  "NETWORK_ACQUISITION_FAILED", // generic/unclassified fallback
+  "DNS_RESOLUTION_FAILED",
+  "DNS_TIMEOUT",
+  "CONNECT_TIMEOUT",
+  "READ_TIMEOUT",
+  "TOTAL_TIMEOUT",
+  "RESPONSE_STREAM_ERROR",
+  "TLS_HANDSHAKE_FAILED",
+  "TLS_TIMEOUT",
+  "ABORTED"
+] as const;
+export type NetworkErrorCode = (typeof NETWORK_ERROR_CODES)[number];
+
 /** Network-level failure (timeout, connection refused, TLS handshake failure, DNS failure, etc). */
 export class NetworkAcquisitionError extends ScannerError {
-  constructor(message: string) {
-    super("NETWORK_ACQUISITION_FAILED", message);
+  constructor(message: string, code: NetworkErrorCode = "NETWORK_ACQUISITION_FAILED") {
+    super(code, message);
     this.name = "NetworkAcquisitionError";
   }
 }

@@ -18,7 +18,7 @@ export type SafeResolution = {
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new NetworkAcquisitionError(message)), ms);
+    const timer = setTimeout(() => reject(new NetworkAcquisitionError(message, "DNS_TIMEOUT")), ms);
     promise.then(
       (value) => {
         clearTimeout(timer);
@@ -26,6 +26,30 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
       },
       (err: unknown) => {
         clearTimeout(timer);
+        reject(err as Error);
+      }
+    );
+  });
+}
+
+/**
+ * Races `promise` against `signal`, rejecting with a discriminated `ABORTED`
+ * `NetworkAcquisitionError` the moment the signal fires (or immediately if it
+ * is already aborted). A no-op pass-through when `signal` is undefined.
+ */
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined, message: string): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new NetworkAcquisitionError(message, "ABORTED"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new NetworkAcquisitionError(message, "ABORTED"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener("abort", onAbort);
         reject(err as Error);
       }
     );
@@ -59,6 +83,13 @@ export type ResolveSafelyOptions = {
    * production code always enforces the policy. See docs/SECURITY_MODEL.md.
    */
   skipPolicyCheck?: boolean;
+  /**
+   * External cancellation, e.g. from `scan({ signal })`. Checked before any
+   * work begins and races the DNS lookup itself, so an abort during a slow
+   * or hanging resolution stops waiting immediately rather than only being
+   * noticed after the fact.
+   */
+  signal?: AbortSignal;
 };
 
 export async function resolveSafely(
@@ -66,6 +97,9 @@ export async function resolveSafely(
   dnsTimeoutMs: number,
   options?: ResolveSafelyOptions
 ): Promise<SafeResolution> {
+  if (options?.signal?.aborted) {
+    throw new NetworkAcquisitionError("DNS resolution aborted by caller.", "ABORTED");
+  }
   if (isIPv4(hostname) || isIPv6(hostname)) {
     const classification = classifyIp(hostname);
     if (classification.blocked && !options?.skipPolicyCheck) {
@@ -80,20 +114,25 @@ export async function resolveSafely(
 
   let records: dns.LookupAddress[];
   try {
-    records = await withTimeout(
-      dns.promises.lookup(hostname, { all: true, verbatim: true }),
-      dnsTimeoutMs,
-      `DNS resolution for "${hostname}" timed out after ${dnsTimeoutMs}ms.`
+    records = await raceWithAbort(
+      withTimeout(
+        dns.promises.lookup(hostname, { all: true, verbatim: true }),
+        dnsTimeoutMs,
+        `DNS resolution for "${hostname}" timed out after ${dnsTimeoutMs}ms.`
+      ),
+      options?.signal,
+      "DNS resolution aborted by caller."
     );
   } catch (err) {
     if (err instanceof NetworkAcquisitionError) throw err;
     throw new NetworkAcquisitionError(
-      `DNS resolution for "${hostname}" failed: ${err instanceof Error ? err.message : String(err)}`
+      `DNS resolution for "${hostname}" failed: ${err instanceof Error ? err.message : String(err)}`,
+      "DNS_RESOLUTION_FAILED"
     );
   }
 
   if (records.length === 0) {
-    throw new NetworkAcquisitionError(`DNS resolution for "${hostname}" returned no addresses.`);
+    throw new NetworkAcquisitionError(`DNS resolution for "${hostname}" returned no addresses.`, "DNS_RESOLUTION_FAILED");
   }
 
   const candidates: ResolvedAddress[] = records.map((r) => ({
@@ -114,7 +153,7 @@ export async function resolveSafely(
 
   const chosen = candidates.find((c) => c.family === 4) ?? candidates[0];
   if (!chosen) {
-    throw new NetworkAcquisitionError(`DNS resolution for "${hostname}" returned no usable addresses.`);
+    throw new NetworkAcquisitionError(`DNS resolution for "${hostname}" returned no usable addresses.`, "DNS_RESOLUTION_FAILED");
   }
   return { hostname, pinned: chosen, candidates };
 }

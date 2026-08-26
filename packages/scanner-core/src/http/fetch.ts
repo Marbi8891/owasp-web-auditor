@@ -1,5 +1,5 @@
 import type { HttpObservation, RedirectObservation } from "@owasp-web-auditor/contracts";
-import { BlockedTargetError, LimitExceededError } from "../errors.js";
+import { BlockedTargetError, LimitExceededError, NetworkAcquisitionError } from "../errors.js";
 import { resolveSafely } from "../target/resolve.js";
 import type { NetworkLimits } from "./limits.js";
 import { redactHeaders } from "./redact.js";
@@ -7,7 +7,7 @@ import { performSingleRequest } from "./request.js";
 
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
 
-export type FetchTestOptions = {
+export type FetchOptions = {
   /**
    * TEST-ONLY: set of exact `host:port` origins (e.g. "127.0.0.1:8443")
    * allowed to bypass the safe-target policy for that hop specifically.
@@ -19,7 +19,19 @@ export type FetchTestOptions = {
    * `scan()` or the CLI. See docs/SECURITY_MODEL.md.
    */
   allowedTestOrigins?: Set<string>;
+  /**
+   * Whether to read response bodies. Defaults to true HERE (this is a
+   * general-purpose safe fetcher). `observations/collect.ts` - the actual
+   * acquisition path `scan()` uses - explicitly passes `false`, because
+   * none of the 8 V1 rules need body content (spec #49).
+   */
+  consumeBody?: boolean;
+  /** External cancellation - see `scan({ signal })`. */
+  signal?: AbortSignal;
 };
+
+/** @deprecated kept as an alias for the pre-cancellation name; use FetchOptions. */
+export type FetchTestOptions = FetchOptions;
 
 /**
  * Fetches `startUrl`, following redirects up to `limits.maxRedirects`.
@@ -33,16 +45,25 @@ export type FetchTestOptions = {
 export async function fetchWithRedirects(
   startUrl: string,
   limits: NetworkLimits,
-  testOptions?: FetchTestOptions
+  options?: FetchOptions
 ): Promise<HttpObservation> {
   let currentUrl = new URL(startUrl);
   const requestedUrl = currentUrl.toString();
   const redirects: RedirectObservation[] = [];
 
   for (let hop = 0; ; hop++) {
-    const skipPolicyCheck = testOptions?.allowedTestOrigins?.has(currentUrl.host) ?? false;
-    const resolution = await resolveSafely(currentUrl.hostname, limits.dnsTimeoutMs, { skipPolicyCheck });
-    const response = await performSingleRequest(currentUrl, resolution.pinned, limits);
+    if (options?.signal?.aborted) {
+      throw new NetworkAcquisitionError("Scan aborted by caller.", "ABORTED");
+    }
+    const skipPolicyCheck = options?.allowedTestOrigins?.has(currentUrl.host) ?? false;
+    const resolution = await resolveSafely(currentUrl.hostname, limits.dnsTimeoutMs, {
+      skipPolicyCheck,
+      ...(options?.signal ? { signal: options.signal } : {})
+    });
+    const response = await performSingleRequest(currentUrl, resolution.pinned, limits, {
+      consumeBody: options?.consumeBody ?? true,
+      ...(options?.signal ? { signal: options.signal } : {})
+    });
 
     const isRedirect = REDIRECT_STATUS_CODES.has(response.statusCode);
     const location = response.headers.location;
