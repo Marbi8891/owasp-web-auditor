@@ -60,7 +60,15 @@ export function normalizeTarget(input: string): ScanTarget {
   }
   const protocol = url.protocol as "http:" | "https:";
 
-  const hostname = stripIpv6Brackets(url.hostname).toLowerCase();
+  let hostname = stripIpv6Brackets(url.hostname).toLowerCase();
+  // A single trailing dot denotes the DNS root and is semantically identical
+  // to the same name without it ("example.com." resolves exactly like
+  // "example.com") - strip it so both forms normalize to the same origin
+  // and the same finding fingerprint. Never strip for an IPv6 literal
+  // (brackets already removed above) or the lone "." itself.
+  if (hostname.length > 1 && hostname.endsWith(".") && !isIpv6(hostname.slice(0, -1))) {
+    hostname = hostname.slice(0, -1);
+  }
   if (hostname.length === 0) {
     throw new InvalidTargetError(`"${input}" does not contain a hostname.`);
   }

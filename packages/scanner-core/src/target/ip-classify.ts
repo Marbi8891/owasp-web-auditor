@@ -11,9 +11,27 @@ export type IpClassification = {
 
 type Ipv4Range = { base: number; bits: number; reason: string };
 
+/**
+ * Matches ONLY a canonical decimal IPv4 octet: "0", or "1".."255" with no
+ * leading zero. This is deliberately strict (defense-in-depth): in the real
+ * pipeline, every string reaching classifyIpv4 has already been through
+ * WHATWG `URL` (which fully normalizes octal/hex/decimal-integer/shorthand
+ * IPv4 obfuscation - see docs/HARDENING_REVIEW.md) or `dns.lookup` (which
+ * always returns canonical dotted-decimal). Rejecting anything else here
+ * means that IF a future code path ever fed classifyIpv4 an unsanitized
+ * string directly, an obfuscated octet (e.g. "010" meaning octal 8, or a
+ * value JS's own `Number()` would otherwise coerce) fails closed instead of
+ * being silently misclassified.
+ */
+const CANONICAL_OCTET = /^(0|[1-9]\d{0,2})$/;
+
 function ipv4ToInt(addr: string): number {
-  const octets = addr.split(".").map((s) => Number(s));
-  if (octets.length !== 4 || octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) {
+  const parts = addr.split(".");
+  if (parts.length !== 4 || parts.some((p) => !CANONICAL_OCTET.test(p))) {
+    throw new Error(`Invalid (non-canonical) IPv4 address: ${addr}`);
+  }
+  const octets = parts.map((s) => Number(s));
+  if (octets.some((o) => o > 255)) {
     throw new Error(`Invalid IPv4 address: ${addr}`);
   }
   const [a, b, c, d] = octets as [number, number, number, number];
