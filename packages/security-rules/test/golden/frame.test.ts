@@ -42,4 +42,52 @@ describe("WEB-FRAME-001 (golden)", () => {
     });
     expect(result.findings).toHaveLength(1);
   });
+
+  it("passes with a CSP frame-ancestors 'none' directive", () => {
+    const result = frameProtectionRule.evaluate({
+      target: makeTarget(),
+      observations: makeObservations({
+        http: makeHttpObservation({ headers: { "content-security-policy": "frame-ancestors 'none'" } })
+      })
+    });
+    expect(result.findings).toEqual([]);
+  });
+
+  it("frame-ancestors matching is case-insensitive", () => {
+    const result = frameProtectionRule.evaluate({
+      target: makeTarget(),
+      observations: makeObservations({
+        http: makeHttpObservation({ headers: { "content-security-policy": "Frame-Ancestors 'self'" } })
+      })
+    });
+    expect(result.findings).toEqual([]);
+  });
+
+  it("a conflicting/duplicate XFO value ('DENY, SAMEORIGIN', Node's own comma-join of two headers) is treated conservatively as NOT clearly protective", () => {
+    // Real browsers disagree on how to handle multiple/conflicting XFO
+    // values (some pick the most restrictive, some ignore the header
+    // entirely). Rather than guess a specific browser's behavior, the
+    // scanner requires an UNAMBIGUOUS exact match to credit a defense - see
+    // docs/HARDENING_REVIEW.md for the explicit rationale. This is a
+    // conservative choice, not a parsing bug.
+    const result = frameProtectionRule.evaluate({
+      target: makeTarget(),
+      observations: makeObservations({
+        http: makeHttpObservation({ headers: { "x-frame-options": "DENY, SAMEORIGIN" } })
+      })
+    });
+    expect(result.findings).toHaveLength(1);
+  });
+
+  it("XFO present AND CSP frame-ancestors present together still produce exactly ONE finding-free result - one logical defense, not two independent checks", () => {
+    const result = frameProtectionRule.evaluate({
+      target: makeTarget(),
+      observations: makeObservations({
+        http: makeHttpObservation({
+          headers: { "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'self'" }
+        })
+      })
+    });
+    expect(result.findings).toEqual([]);
+  });
 });
