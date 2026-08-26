@@ -141,12 +141,51 @@ on `ScanResult` so a report is reproducible against a known engine state.
 This contract is documented here deliberately so it is never changed
 silently (spec #41).
 
+## Rule-level parsing notes (from the V1.1 false-positive/negative review)
+
+- **WEB-REFERRER-001** resolves a possibly comma-joined, multi-token
+  `Referrer-Policy` value per the actual Referrer Policy spec's parsing
+  algorithm: tokens are walked in order and the LAST *recognized* token
+  wins (a fallback-list mechanism for older browsers), unrecognized tokens
+  (typos, stray empty entries from trailing commas) are skipped rather than
+  treated as meaningful. `unsafe-url, strict-origin-when-cross-origin` is
+  therefore NOT flagged as weak - a conformant browser resolves it to the
+  strict policy. This was a real bug fix during hardening (the original
+  implementation flagged the presence of `unsafe-url` anywhere in the
+  value); see `packages/security-rules/src/headers/referrer.ts` and
+  `packages/security-rules/test/golden/referrer.test.ts`.
+- **WEB-FRAME-001**'s `frame-ancestors` detection and **WEB-HSTS-001**'s
+  `max-age` parsing were fuzz-tested (spec #40) against arbitrary and
+  adversarial-character strings, in addition to the hand-picked golden
+  cases - see `packages/security-rules/test/fuzz-header-parsers.test.ts`.
+  Neither parser is a full grammar implementation; both are intentionally
+  narrow regexes sufficient to answer their one yes/no question
+  (`packages/security-rules/src/headers/frame.ts`,
+  `packages/security-rules/src/headers/hsts.ts`).
+- **Node's own header-normalization behavior** was verified empirically,
+  not assumed: header names are always lowercased; most header values are
+  comma-joined on duplication, but `Location` (and roughly a dozen other
+  headers per Node's docs) discard all but the first occurrence; trailing
+  whitespace is trimmed by Node's own parser before any rule ever sees the
+  value. See `packages/scanner-core/test/header-dedup.test.ts`.
+- A `Content-Security-Policy-Report-Only` header does NOT satisfy
+  WEB-CSP-001 or WEB-FRAME-001's CSP-based protection check - report-only
+  policies are not enforced by the browser, so they provide no actual
+  protection; this is a genuinely different header name, not a substring
+  match risk (verified in `packages/security-rules/test/golden/csp.test.ts`).
+
 ## Known limitations (V1)
 
 - Only one root request per scheme is made; no crawling, so issues on other
   pages are invisible to this scanner.
-- Response bodies are read (subject to `maxResponseBytes`) but never
-  inspected - only status line and headers feed the rules.
+- Response bodies are never downloaded in the production scan path
+  (`collectObservations` always passes `consumeBody: false`) - no rule
+  needs body content, and this also means a body-size "zip bomb" cannot
+  affect this scanner (there's nothing downstream reading past the
+  headers). See `docs/DATA_HANDLING.md`. The lower-level `consumeBody: true`
+  default in `http/fetch.ts`/`http/request.ts` exists only for the test
+  suite's own use (e.g. asserting against a fixture's exact response body)
+  and is never reached from `scan()` or the CLI.
 - WEB-CSP-001/WEB-PERMISSIONS-001/WEB-REFERRER-001 check presence and a
   small set of clearly-bad values, not full policy strength grading.
 - TLS inspection uses `rejectUnauthorized: false` deliberately (to still

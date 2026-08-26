@@ -1,0 +1,100 @@
+# Backlog
+
+Ideas surfaced during V1.1 hardening (and the V1.2+ roadmap scoping) that
+are deliberately NOT implemented in the current codebase. Classified
+P0 (do next)/P1 (do soon)/P2 (do eventually)/LATER (not yet justified).
+Nothing here is implemented by adding it to this list - this is where an
+interesting idea goes so it stops competing for attention with the current
+phase's actual scope.
+
+## P0
+
+None currently. Nothing found during V1.1 hardening rose to "must fix before
+the next phase starts" - the one real bug found (the `TOTAL_TIMEOUT` socket
+leak in `http/request.ts`) was fixed immediately during hardening, not
+deferred.
+
+## P1
+
+- **Upgrade `vitest`/`vite` past the current 2.x line** to resolve the 5
+  `pnpm audit` advisories in that devDependency chain (see
+  `docs/DEPENDENCY_AUDIT.md`). Classified P1, not P0, because all 5 are
+  DEV ONLY / NOT REACHABLE in the shipped scanner - real but not urgent.
+  Requires a major version bump and a full test-suite re-verification pass
+  of its own; do this as a dedicated, isolated piece of work, not bundled
+  into an unrelated feature phase.
+- **CI integration** (spec's own roadmap explicitly defers this - "no
+  convertirlos en tests CI" for real-network smoke tests, but a CI job
+  running `lint`/`typecheck`/`test`/`build` on every push is a different,
+  clearly-justified thing that doesn't exist yet).
+
+## P2
+
+- **Cookie posture analysis** (`Secure`/`HttpOnly`/`SameSite`/`__Host-`/
+  `__Secure-` prefix checks) - scoped in detail as V1.2.1 in the active
+  roadmap; tracked here only until that phase actually starts.
+- **CORP/COOP/COEP header analysis** - V1.2.2-V1.2.4 in the roadmap.
+- **Basic CORS posture** (`Access-Control-Allow-Origin: *` combined with
+  `Access-Control-Allow-Credentials`) - V1.2.5. Explicitly NOT active CORS
+  probing (no offensive payloads) per the roadmap's own constraint.
+- **CSP deep analysis** (enforced vs report-only, `unsafe-inline`,
+  `unsafe-eval`, wildcard sources, `nonce`/hash usage) beyond the current
+  presence-only check - V1.2.6. Would likely split into multiple stable
+  rule IDs (`WEB-CSP-002`, `WEB-CSP-003`, ...) rather than overloading
+  `WEB-CSP-001`, to keep fingerprint identity meaningful per sub-issue.
+- **HSTS deep analysis** (`includeSubDomains`, `preload`, malformed values)
+  beyond the current max-age-only grading - V1.2.7.
+- **Redirect quality analysis** (unexpected downgrade, redirect chain
+  complexity as its own signal, not just a hard cap) - V1.2.8.
+- **JSON Schema for the CLI's JSON output** (`schemas/scan-result.schema.json`,
+  validated in tests) - would make the JSON contract's stability
+  machine-verifiable, not just documented in `docs/SCANNER.md`.
+- **`schemaVersion` field on `ScanResult`** - currently `scannerVersion`/
+  `rulesetVersion`/`scoringVersion` cover reproducibility; an explicit
+  top-level `schemaVersion` would make the JSON contract's own shape
+  independently versioned from the engine versions.
+
+## LATER (real, but not yet justified against current scope)
+
+- **TLS/PKI expansion**: protocol version negotiation (TLS 1.0-1.3),
+  cipher suite classification, certificate chain depth, key
+  algorithm/size, ALPN observation. Sequenced as V1.3 in the roadmap -
+  explicitly gated on V1.2 being green first, and each new TLS handshake
+  added must reuse the exact same Safe Target Policy / pinned-connection
+  primitives as the existing certificate inspector, never a parallel
+  `tls.connect()` call that bypasses them.
+- **DNS posture** (A/AAAA/CNAME/NS/MX/TXT/CAA records, DNSSEC status, CAA
+  policy) as a category deliberately separate from the SSRF-safe resolver -
+  they can share low-level DNS primitives but must never share behavior
+  (a DNS-posture query timing out must never be conflated with, or weaken,
+  the SSRF-safety resolution path). V1.4.
+- **Email posture** (SPF/DMARC/DKIM/MTA-STS/TLS-RPT) - V1.5. Requires an
+  explicit, user-provided target domain (never inferred/guessed from the
+  scanned URL) given the different trust model of querying DNS records for
+  a domain the scanned host doesn't necessarily control.
+- **HTML/browser-surface analysis** (mixed content, Subresource Integrity,
+  third-party resource inventory) - V1.6. Requires revisiting the "never
+  download bodies" policy (`docs/DATA_HANDLING.md`) for exactly this one
+  module, with its own new size/decompression limits - explicitly opt-in
+  per-module, never a silent change to the existing body policy for
+  Web/TLS checks.
+- **Certificate Transparency + asset discovery** - V1.7. Explicit design
+  constraint already scoped in the roadmap: a CT-discovered hostname is a
+  `DISCOVERED` candidate, never an automatically `VERIFIED`/scanned asset -
+  discovery must never itself trigger new outbound scans without an
+  explicit authorization step.
+- **Remediation engine + technology-specific adapters** (Nginx, Apache,
+  Next.js, Cloudflare, WordPress guidance) - V1.8. Strictly downstream of
+  findings (a golden test must show identical findings/score before and
+  after the remediation engine exists).
+- **Baseline/diff engine** (compare two `ScanResult` JSON files, classify
+  `COMPARABLE`/`NOT_COMPARABLE` based on `scoringVersion`/ruleset
+  compatibility) - V1.9.
+- **Modular scan execution** (`scan({ modules: ["web","tls","dns",...] })`,
+  per-module `PARTIAL` isolation, request budgets per module) - V2.0.
+- **A 9th security rule of any kind.** Explicitly, permanently out of scope
+  for this phase of work - not a backlog item to eventually implement, but
+  recorded here so the constraint itself has a documented home. Any new
+  check idea that surfaces belongs in the V1.2+ roadmap's own rule
+  proposals (with the "rule quality bar" questions answered first), not as
+  an ad hoc addition to the current 8-rule V1 set.

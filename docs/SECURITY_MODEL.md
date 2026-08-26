@@ -126,11 +126,65 @@ in the rule, never implicitly in the transport layer.
 ## Secret redaction
 
 `http/redact.ts` strips `Authorization`, `Proxy-Authorization`, `Cookie`,
-`Set-Cookie`, and common API-key headers from every `HttpObservation`
-entirely (not masked - removed), before the observation is ever stored,
-logged, or serialized to JSON output. Cookies are never sent by the scanner
-in the first place (unauthenticated scanning), and are not needed by any
-V1 check.
+`Set-Cookie`, `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `X-Csrf-Token`,
+`X-Xsrf-Token`, `X-Access-Token`, `X-Session-Token`, `X-Refresh-Token`, and
+`X-Forwarded-Authorization` from every `HttpObservation` entirely (not
+masked - removed), before the observation is ever stored, logged, or
+serialized to JSON output. `WWW-Authenticate`/`Proxy-Authenticate` are
+deliberately kept - they are challenge headers, not credentials, and can be
+security-relevant evidence in their own right. Cookies are never sent by
+the scanner in the first place (unauthenticated scanning), and are not
+needed by any V1 check. Only the *final* response's headers are ever
+captured - intermediate redirect hops record just `fromUrl`/`toUrl`/status
+code, so a `Set-Cookie` on an intermediate hop is never read into memory at
+all, redacted or not. Full inventory of what is/isn't retained:
+`docs/DATA_HANDLING.md`.
+
+## Resource exhaustion, cancellation, and leak safety (V1.1 hardening)
+
+Every network operation is bounded and cancellable end-to-end:
+
+- **AbortSignal threading**: `scan({ signal })` propagates a single
+  `AbortController` signal through DNS resolution (`resolveSafely`), the
+  HTTP request (`performSingleRequest`), TLS certificate inspection
+  (`inspectTlsCertificate`), and the observation-collection layer. Aborting
+  destroys in-flight sockets immediately rather than waiting for their own
+  timeout to elapse, and `scan()` never throws on abort - it resolves to a
+  well-formed `ScanResult` with status reflecting the abort, consistent with
+  the general fail-closed-via-safe-result philosophy (verified in
+  `test/cancellation.test.ts`, including a check that no listener is leaked
+  on a reused signal).
+- **Every timeout path destroys its socket.** A real bug was found here
+  during hardening: the `TOTAL_TIMEOUT` handler in `http/request.ts`
+  rejected without calling `req.destroy()` first (unlike the
+  `CONNECT_TIMEOUT`/`READ_TIMEOUT` handlers), leaking the underlying socket
+  on every request that hit the total-timeout deadline. Found via a
+  socket-count assertion, not by inspection - see `KNOWN LIMITATIONS FIXED`
+  in `docs/HARDENING_REVIEW.md`. Fixed and regression-tested
+  (`test/resource-exhaustion.test.ts`).
+- **Slowloris resistance**: a peer that trickles one byte at a time forever
+  is still bounded by `totalTimeoutMs`, not fooled into resetting an idle
+  timer indefinitely (`test/resource-exhaustion.test.ts`).
+- **Concurrency isolation**: 30 simultaneous scans against differently
+  configured targets never cross-contaminate findings; repeated
+  `collectObservations` calls against the same target don't alias shared
+  state (`test/concurrency.test.ts`).
+
+## Coverage/score honesty (V1.1 hardening)
+
+`SecurityScore.value` (0-100) and `SecurityScore.coverage` (0-1) are
+deliberately independent numbers - the scoring formula is mathematically
+correct in isolation (a scan where every check failed has no penalties to
+apply, so `value` is `100` by construction), but displaying `100/100` alone
+when `coverage` is `0%` reads as "this site is secure" when it actually
+means "nothing could be checked." This is fixed at the CLI **display**
+layer (`apps/cli/src/format-human.ts`), not by changing the scoring
+formula: a scan with `coverage === 0` prints an explicit
+`NOT AVAILABLE` message and an explanatory paragraph instead of a numeric
+score, and coverage is always printed alongside the score in every other
+case. See the monotonicity/bounds invariants in
+`packages/scoring/test/score.test.ts` and
+`packages/scoring/test/property-score.test.ts`.
 
 ## Test-only policy bypass (never reachable from the CLI or public API)
 
@@ -165,3 +219,15 @@ Two things keep this from being a real bypass:
   favorable finding (spec #18).
 - IPv6 zone IDs (`fe80::1%eth0`) are stripped for classification purposes;
   a scan target should not normally include one.
+- The certificate's `authorized`/`authorizationError` fields depend on the
+  real system clock (Node/OpenSSL compute them internally); only
+  `daysUntilExpiration` accepts an injectable clock for deterministic
+  testing. Genuinely-dated real certificates (generated with `faketime`,
+  gated behind a feature-detection check) are used to test the
+  clock-dependent fields instead - see `test/tls-hardening.test.ts`.
+- Zero external runtime dependencies (see `docs/DEPENDENCY_AUDIT.md`), but
+  five `pnpm audit` advisories exist entirely inside the `vitest`/`vite`/
+  `esbuild` *devDependency* chain (test tooling, never invoked when the
+  built scanner runs). Classified DEV ONLY / NOT REACHABLE and deliberately
+  not force-upgraded in this pass, since the fix requires a major version
+  bump to the test runner - tracked in `docs/BACKLOG.md`.

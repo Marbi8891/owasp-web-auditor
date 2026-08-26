@@ -1,0 +1,112 @@
+# Changelog
+
+Dates are intentionally omitted for entries whose original commit dates
+aren't independently known; ordering within a version is by
+implementation order, not chronology.
+
+## V1.1 - Hardening, adversarial testing & reliability
+
+Scope: harden the existing 8-rule V1 scanner against false negatives in
+target safety, false positives in findings, false success states,
+uncaught exceptions, hangs, resource leaks, and non-determinism. No new
+check families, no 9th security rule, no new commercial/SaaS surface.
+
+### Added
+
+- `AbortSignal` cancellation threaded end-to-end: `scan({ signal })`
+  propagates through DNS resolution, HTTP requests, TLS certificate
+  inspection, and observation collection. Aborting destroys in-flight
+  sockets immediately; `scan()` never throws on abort, resolving instead to
+  a well-formed `ScanResult`.
+- An injectable clock (`now?: () => number`) on `inspectTlsCertificate` for
+  deterministic `daysUntilExpiration` boundary testing, kept separate from
+  the real-clock-dependent `authorized`/`authorizationError` fields.
+- Atomic `--output` file writes in the CLI (write-to-temp, then rename;
+  best-effort temp cleanup on failure) - no more risk of a partially
+  written report on disk after a mid-write failure.
+- Duplicate-CLI-flag rejection (`--url` twice, `--format` twice, etc. now
+  fails with a clear argument error instead of silently using the last
+  value).
+- Expanded header redaction: `X-Csrf-Token`, `X-Xsrf-Token`,
+  `X-Access-Token`, `X-Session-Token`, `X-Refresh-Token`,
+  `X-Forwarded-Authorization` added to the set of headers dropped entirely
+  from every `HttpObservation`.
+- A CLI-level "zero coverage" honesty message: a scan where every check
+  failed now prints `Security score: NOT AVAILABLE` with an explanation,
+  instead of a numeric score that happens to be 100 with no context.
+- Property-based tests (`fast-check`, new devDependency, used narrowly) for
+  IP classification, score bounds, and fingerprint determinism.
+- Fuzz-style tests for the target-URL parser and every header/policy
+  parser in `security-rules` (CSP frame-ancestors, HSTS max-age,
+  Referrer-Policy token resolution, and the rest of `RULESET`), asserting
+  none of them ever throw or hang on arbitrary/adversarial input.
+- A canonical `security-invariants.test.ts` suite explicitly asserting all
+  7 named security invariants in one file (see `docs/HARDENING_REVIEW.md`).
+- An external-consumer test (`apps/cli/test/external-consumer.test.ts`)
+  proving `@owasp-web-auditor/scanner-core`'s package `exports` field
+  genuinely restricts consumers to its intended public API, using a real,
+  separate `node` process rather than vitest's own bundler-aware resolver.
+- `.nvmrc` (pins Node 20, matching the existing `engines` field).
+- New documentation: `docs/DEPENDENCY_AUDIT.md`, `docs/DATA_HANDLING.md`,
+  `docs/PERFORMANCE_BASELINE.md`, `docs/HARDENING_REVIEW.md`,
+  `docs/BACKLOG.md`, this changelog.
+
+### Fixed
+
+- **Resource leak**: the `TOTAL_TIMEOUT` error path in `http/request.ts`
+  rejected without calling `req.destroy()` first (every other timeout path
+  did), leaking the underlying socket on every request that hit the
+  total-timeout deadline. Found via a socket-count assertion in
+  `test/resource-exhaustion.test.ts`, not by inspection.
+- **Referrer-Policy semantics bug**: the rule previously flagged
+  `unsafe-url` as weak wherever it appeared in a comma-separated
+  `Referrer-Policy` value, even when a later, stronger token in the same
+  value would be the one an actual browser resolves to. Rewritten to
+  implement the real Referrer Policy spec's parsing algorithm
+  (last-*recognized*-token-wins, unrecognized tokens skipped).
+- Several test-infrastructure fragility issues in the fixture server
+  harness: a hanging `afterEach` when a fixture server didn't proactively
+  close sockets it had accepted (fixed via a shared
+  `trackAndForceClose()` helper); an uncaught async `EAFNOSUPPORT` crash
+  when a sandbox lacked IPv6 loopback (fixed via a proper `'error'`-event
+  rejection in `listenAndResolve()`); a hostname-mismatch false result
+  caused by a default fixture certificate missing a matching SAN entry.
+
+### Changed
+
+- `collectObservations` (the acquisition path `scan()` actually uses) now
+  explicitly defaults `consumeBody: false` at its own call site, making
+  "the production scan path never downloads bodies" an explicit,
+  documented default rather than an inherited one from a lower layer.
+- `docs/SECURITY_MODEL.md` and `docs/SCANNER.md` updated with the hardening
+  findings above (secret redaction list, resource-exhaustion/cancellation
+  section, coverage/score-honesty section, rule-level parsing notes from
+  the false-positive/negative review).
+
+### Security
+
+- No new vulnerabilities introduced. One genuine resource-leak bug found
+  and fixed (see Fixed, above). No SSRF/DNS-rebinding/redirect-safety
+  regressions found under adversarial testing - the existing defenses held;
+  hardening work here added proof (adversarial test coverage), not new
+  defensive code, for that surface. Full write-up:
+  `docs/HARDENING_REVIEW.md`.
+
+### Known limitations
+
+See `docs/SECURITY_MODEL.md`'s "Known limitations" section and
+`docs/SCANNER.md`'s "Known limitations (V1)" section for the complete,
+current list. Notably: 5 `pnpm audit` advisories remain in the
+`vitest`/`vite`/`esbuild` devDependency chain, classified DEV ONLY / NOT
+REACHABLE and deliberately deferred (see `docs/DEPENDENCY_AUDIT.md` and
+`docs/BACKLOG.md`) rather than force-upgraded mid-hardening-pass.
+
+## V1.0 - Initial scanner
+
+The original 8-rule passive web security posture scanner: SSRF-safe target
+resolution, DNS-rebinding-safe pinned connections, redirect-chain
+revalidation, TLS certificate inspection, deterministic table-driven
+scoring with coverage, and human/JSON CLI output. See `docs/SCANNER.md` and
+`docs/SECURITY_MODEL.md` for the full V1 design as it stands today (both
+documents have been updated in place through V1.1 rather than forked, since
+V1.1 is hardening of the same design, not a redesign).
