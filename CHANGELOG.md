@@ -4,6 +4,43 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.2.1 - Cookies
+
+The first subphase of V1.2 (Web/Browser Posture Expansion), following
+V1.1's hardening certification (`docs/CURRENT_STATE.md`).
+
+### Added
+
+- `WEB-COOKIES-001`, the 9th rule: flags an individual `Set-Cookie` cookie
+  (by name) missing `Secure` (checked only when the response was served
+  over HTTPS), `HttpOnly`, or a `SameSite` declaration, or combining
+  `SameSite=None` without `Secure`. Every finding is capped at MEDIUM
+  severity at most, deliberately - the rule observes only a cookie's
+  declared attributes, never its value, so it has no way to distinguish a
+  session cookie from an inconsequential one and never guesses. Full
+  reasoning in the rule's own doc comment
+  (`packages/security-rules/src/headers/cookies.ts`).
+- `CookieObservation` contract type (`packages/contracts`): name and
+  structural attributes only - the cookie value is never part of this
+  type, by construction.
+- `http/cookies.ts`'s `parseCookieObservations`, run before header
+  redaction so cookie structure survives while `Set-Cookie` itself remains
+  fully redacted from `HttpObservation.headers`, exactly as before this
+  feature existed. See `docs/DATA_HANDLING.md`.
+- Golden tests (12 cases), a fuzz test proving the parser never throws on
+  arbitrary/adversarial Set-Cookie strings, and a real-socket integration
+  test proving the cookie value never appears anywhere in observations or
+  findings.
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.0.0` -> `1.1.0` (a rule was added; the
+  scoring formula itself did not change, so `scoringVersion` is untouched -
+  see this project's own contract-versioning rule).
+- `HttpObservation` gained a required `cookies: CookieObservation[]` field.
+  Not a public/JSON-contract change - `ScanObservations`/`HttpObservation`
+  are internal-only and never serialized into `ScanResult`.
+
 ## V1.1 - Hardening, adversarial testing & reliability
 
 Scope: harden the existing 8-rule V1 scanner against false negatives in

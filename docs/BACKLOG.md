@@ -30,9 +30,6 @@ deferred.
 
 ## P2
 
-- **Cookie posture analysis** (`Secure`/`HttpOnly`/`SameSite`/`__Host-`/
-  `__Secure-` prefix checks) - scoped in detail as V1.2.1 in the active
-  roadmap; tracked here only until that phase actually starts.
 - **CORP/COOP/COEP header analysis** - V1.2.2-V1.2.4 in the roadmap.
 - **Basic CORS posture** (`Access-Control-Allow-Origin: *` combined with
   `Access-Control-Allow-Credentials`) - V1.2.5. Explicitly NOT active CORS

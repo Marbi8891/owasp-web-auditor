@@ -46,6 +46,25 @@ their headers are never captured at all -
 `Set-Cookie`, it is never read into any in-memory structure this tool
 produces, redacted or not.
 
+## Cookies: structure retained, value never read (V1.2.1)
+
+`Set-Cookie` is a partial exception to "credential-bearing headers are
+dropped before storage" above, and it is worth being precise about why.
+`http/cookies.ts`'s `parseCookieObservations` runs BEFORE `redactHeaders`
+(in `fetchWithRedirects`) and extracts only the cookie's NAME and its
+declared attributes (`Secure`, `HttpOnly`, `SameSite`, `Domain`, `Path`,
+the `__Host-`/`__Secure-` name prefixes) into `HttpObservation.cookies` -
+these are policy metadata, not secrets. The cookie's VALUE - the part that
+actually carries a session identifier or other sensitive token - is never
+read by this parser at all; it isn't redacted-in-place, hashed, or
+truncated, it simply never leaves the raw header string in the first
+place. Separately, `HttpObservation.headers["set-cookie"]` is still fully
+redacted exactly as before this feature existed - the raw header (name AND
+value together) never appears there. `test/cookies-integration.test.ts`
+proves this against a real socket: a marker string standing in for a
+session token is asserted to appear nowhere in `JSON.stringify()` of
+either the observations or the resulting findings.
+
 ## What IS retained (and why each piece is needed)
 
 | Data | Where it ends up | Why the scanner needs it |

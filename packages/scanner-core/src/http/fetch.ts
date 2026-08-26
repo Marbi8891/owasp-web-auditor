@@ -1,6 +1,7 @@
 import type { HttpObservation, RedirectObservation } from "@owasp-web-auditor/contracts";
 import { BlockedTargetError, LimitExceededError, NetworkAcquisitionError } from "../errors.js";
 import { resolveSafely } from "../target/resolve.js";
+import { parseCookieObservations } from "./cookies.js";
 import type { NetworkLimits } from "./limits.js";
 import { redactHeaders } from "./redact.js";
 import { performSingleRequest } from "./request.js";
@@ -73,6 +74,10 @@ export async function fetchWithRedirects(
         requestedUrl,
         finalUrl: currentUrl.toString(),
         statusCode: response.statusCode,
+        // Cookie structure is captured BEFORE redaction strips set-cookie
+        // out of `headers` below - see cookies.ts's own doc comment for why
+        // this ordering matters and what is/isn't kept.
+        cookies: parseCookieObservations(response.headers),
         headers: redactHeaders(response.headers),
         redirects,
         finalProtocol: currentUrl.protocol as "http:" | "https:"

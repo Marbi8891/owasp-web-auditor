@@ -17,6 +17,7 @@ export function makeHttpObservation(overrides: Partial<HttpObservation> = {}): H
     finalUrl: "https://example.com/",
     statusCode: 200,
     headers: {},
+    cookies: [],
     redirects: [],
     finalProtocol: "https:",
     ...overrides

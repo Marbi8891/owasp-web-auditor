@@ -133,12 +133,25 @@ masked - removed), before the observation is ever stored, logged, or
 serialized to JSON output. `WWW-Authenticate`/`Proxy-Authenticate` are
 deliberately kept - they are challenge headers, not credentials, and can be
 security-relevant evidence in their own right. Cookies are never sent by
-the scanner in the first place (unauthenticated scanning), and are not
-needed by any V1 check. Only the *final* response's headers are ever
-captured - intermediate redirect hops record just `fromUrl`/`toUrl`/status
-code, so a `Set-Cookie` on an intermediate hop is never read into memory at
-all, redacted or not. Full inventory of what is/isn't retained:
-`docs/DATA_HANDLING.md`.
+the scanner in the first place (unauthenticated scanning). Only the
+*final* response's headers are ever captured - intermediate redirect hops
+record just `fromUrl`/`toUrl`/status code, so a `Set-Cookie` on an
+intermediate hop is never read into memory at all, redacted or not. Full
+inventory of what is/isn't retained: `docs/DATA_HANDLING.md`.
+
+**One deliberate, narrow exception (V1.2.1):** `Set-Cookie`'s *structure*
+(cookie name and declared attributes - `Secure`/`HttpOnly`/`SameSite`/
+`Domain`/`Path`/the `__Host-`/`__Secure-` name prefixes) is extracted by
+`http/cookies.ts` and kept in `HttpObservation.cookies` for
+WEB-COOKIES-001, since a cookie's structural policy is not secret - only
+its VALUE is. The value is never read at all, at any layer - not
+redacted-in-place, not hashed, not truncated - `parseCookieObservations`
+simply never looks past the name in the `name=value` pair. This is proven,
+not merely asserted: `test/cookies-integration.test.ts` sets a cookie
+containing a marker string over a real socket and asserts that string
+appears nowhere in the resulting observations or findings, even as
+`HttpObservation.headers["set-cookie"]` remains fully absent (still
+redacted, exactly as before this feature existed).
 
 ## Resource exhaustion, cancellation, and leak safety (V1.1 hardening)
 

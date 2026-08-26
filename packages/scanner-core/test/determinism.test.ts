@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { collectObservations } from "../src/observations/collect.js";
 import { runRuleset } from "../src/runner/scan.js";
 import { computeScore } from "@owasp-web-auditor/scoring";
+import { RULESET } from "@owasp-web-auditor/security-rules";
 import { DEFAULT_LIMITS } from "../src/http/limits.js";
 import { normalizeTarget } from "../src/target/normalize.js";
 import { startHttpServer, startHttpsServer, type FixtureServer } from "./fixtures/server.js";
@@ -88,12 +89,16 @@ describe("determinism and duplicate-finding invariants (real network, spec #26-2
     expect(new Set(fingerprints).size).toBe(fingerprints.length);
   });
 
-  it("each of the 8 rules contributes at most once - evaluations has exactly one entry per ruleId", async () => {
+  it("each rule in RULESET contributes at most once - evaluations has exactly one entry per ruleId", async () => {
     const run = await setupFixture();
     const { evaluations } = await run();
     const ruleIds = evaluations.map((e) => e.ruleId);
     expect(new Set(ruleIds).size).toBe(ruleIds.length);
-    expect(evaluations).toHaveLength(8);
+    // Asserted against RULESET.length, not a hardcoded count - this rule
+    // count changes as the ruleset grows (V1 shipped 8; V1.2.1 added a
+    // 9th), and hardcoding it here is exactly the kind of test that goes
+    // stale silently instead of failing loudly for the right reason.
+    expect(evaluations).toHaveLength(RULESET.length);
   });
 
   it("running the SAME target through the pipeline twice produces IDENTICAL findings, evaluations, and score (order and content) - only timestamps may differ", async () => {
