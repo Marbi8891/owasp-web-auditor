@@ -30,11 +30,6 @@ deferred.
 
 ## P2
 
-- **CSP deep analysis** (enforced vs report-only, `unsafe-inline`,
-  `unsafe-eval`, wildcard sources, `nonce`/hash usage) beyond the current
-  presence-only check - V1.2.6. Would likely split into multiple stable
-  rule IDs (`WEB-CSP-002`, `WEB-CSP-003`, ...) rather than overloading
-  `WEB-CSP-001`, to keep fingerprint identity meaningful per sub-issue.
 - **HSTS deep analysis** (`includeSubDomains`, `preload`, malformed values)
   beyond the current max-age-only grading - V1.2.7.
 - **Redirect quality analysis** (unexpected downgrade, redirect chain
@@ -49,6 +44,14 @@ deferred.
 
 ## LATER (real, but not yet justified against current scope)
 
+- **CSP style-src deep analysis**: WEB-CSP-002 (V1.2.6) grades only the
+  effective SCRIPT directive for unsafe-inline/unsafe-eval/wildcard -
+  `style-src` (CSS injection) was deliberately left out of this pass, since
+  the master prompt's own CSP deep-analysis scope centered on script
+  execution as the highest-impact gap. A `style-src`-focused check (likely
+  its own rule ID, e.g. `WEB-CSP-004`) is a reasonable, smaller follow-up:
+  CSS injection has a real but narrower blast radius (exfiltration via CSS
+  attribute selectors, UI redressing) than script injection.
 - **CORS arbitrary-origin-reflection detection**: the genuinely dangerous
   CORS misconfiguration (a server that reflects any request `Origin` back
   verbatim in `Access-Control-Allow-Origin` while also setting
@@ -96,9 +99,13 @@ deferred.
   compatibility) - V1.9.
 - **Modular scan execution** (`scan({ modules: ["web","tls","dns",...] })`,
   per-module `PARTIAL` isolation, request budgets per module) - V2.0.
-- **A 9th security rule of any kind.** Explicitly, permanently out of scope
-  for this phase of work - not a backlog item to eventually implement, but
-  recorded here so the constraint itself has a documented home. Any new
-  check idea that surfaces belongs in the V1.2+ roadmap's own rule
-  proposals (with the "rule quality bar" questions answered first), not as
-  an ad hoc addition to the current 8-rule V1 set.
+- **Any new rule outside the current roadmap's own sequencing.** The
+  original V1.1 hardening pass recorded this constraint as "no 9th rule";
+  the ruleset has since grown (with the master prompt's own explicit
+  authorization) to 15 rules across V1.2.1-V1.2.6, so the entry is
+  restated here in its real, permanent form: a new check idea always goes
+  through the V1.2+ roadmap's own rule-proposal process (CONTRACT ->
+  OBSERVATION -> FIXTURE -> RULE -> FINDING -> SCORING -> OUTPUT ->
+  DOCUMENTATION, with the "rule quality bar" questions answered first),
+  never as an ad hoc addition bolted onto whatever subphase happens to be
+  in progress.

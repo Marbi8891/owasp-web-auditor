@@ -12,13 +12,19 @@ import { corpRule } from "./headers/corp.js";
 import { coopRule } from "./headers/coop.js";
 import { coepRule } from "./headers/coep.js";
 import { corsRule } from "./headers/cors.js";
+import { cspUnsafeScriptRule } from "./headers/csp-unsafe-script.js";
+import { cspDirectivesRule } from "./headers/csp-directives.js";
 
 /**
  * The full, ordered ruleset. V1 shipped exactly 8 rules (spec #19/#20 of
  * the V1.1 hardening pass explicitly froze this at 8 for that phase). V1.2
  * begins the roadmap's planned expansion; WEB-COOKIES-001 (V1.2.1), the
- * CORP/COOP/COEP trio (V1.2.2-V1.2.4), and WEB-CORS-001 (V1.2.5) are
- * additions since, tracked via RULESET_VERSION below.
+ * CORP/COOP/COEP trio (V1.2.2-V1.2.4), WEB-CORS-001 (V1.2.5), and the
+ * WEB-CSP-002/WEB-CSP-003 pair (V1.2.6, CSP deep analysis) are additions
+ * since, tracked via RULESET_VERSION below. WEB-CSP-001 itself is
+ * unchanged - the deep-analysis checks got new, stable IDs rather than
+ * being folded into it, per the roadmap's own "keep IDs stable, split
+ * logically distinct problems into separate rule IDs" guidance.
  */
 export const RULESET: SecurityRule[] = [
   httpsRedirectRule,
@@ -33,11 +39,13 @@ export const RULESET: SecurityRule[] = [
   corpRule,
   coopRule,
   coepRule,
-  corsRule
+  corsRule,
+  cspUnsafeScriptRule,
+  cspDirectivesRule
 ];
 
 /** Bump whenever a rule is added, removed, or has an evaluate()/severity change that alters output. */
-export const RULESET_VERSION = "1.2.1";
+export const RULESET_VERSION = "1.2.2";
 
 export { httpsRedirectRule } from "./http/https-redirect.js";
 export { tlsCertificateRule } from "./tls/cert.js";
@@ -52,4 +60,6 @@ export { corpRule } from "./headers/corp.js";
 export { coopRule } from "./headers/coop.js";
 export { coepRule } from "./headers/coep.js";
 export { corsRule } from "./headers/cors.js";
+export { cspUnsafeScriptRule } from "./headers/csp-unsafe-script.js";
+export { cspDirectivesRule } from "./headers/csp-directives.js";
 export { computeFingerprint } from "./fingerprint.js";

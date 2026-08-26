@@ -72,22 +72,24 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-COOP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Opener-Policy` missing or not a recognized value |
 | WEB-COEP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Embedder-Policy` missing or not `unsafe-none`/`require-corp`/`credentialless` |
 | WEB-CORS-001 | HEADERS | LOW | `Access-Control-Allow-Origin: *` combined with `Access-Control-Allow-Credentials: true` |
+| WEB-CSP-002 | HEADERS | MEDIUM | Effective CSP script directive allows `unsafe-eval`, a bare wildcard, or `unsafe-inline` with no nonce/hash fallback |
+| WEB-CSP-003 | HEADERS | LOW | Present CSP leaves `object-src` (or `default-src` fallback), `base-uri`, or `form-action` undeclared or wildcarded |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
 grading for TLS-CERT-001 and the max-age grading for WEB-HSTS-001, is in the
 rule source files under `packages/security-rules/src/`.
 
-**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 5 more since:
-V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, then
-V1.2.5's WEB-CORS-001** - see `RULESET_VERSION` in
-`packages/security-rules/src/index.ts` (now `1.2.1`), bumped for each
-addition per this project's own contract-versioning rule (adding a rule
-bumps `rulesetVersion`, not `scoringVersion` - the scoring formula itself is
-unchanged). CORP/COOP/COEP absence is deliberately never rated above INFO
-(an unrecognized-but-present value is LOW) - these are narrow
-cross-origin-isolation controls most sites don't need, and their absence is
-the common, compatible default, not a confirmed weakness.
+**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 7 more since:
+V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, V1.2.5's
+WEB-CORS-001, then V1.2.6's WEB-CSP-002/WEB-CSP-003 pair** - see
+`RULESET_VERSION` in `packages/security-rules/src/index.ts` (now `1.2.2`),
+bumped for each addition per this project's own contract-versioning rule
+(adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
+formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
+rated above INFO (an unrecognized-but-present value is LOW) - these are
+narrow cross-origin-isolation controls most sites don't need, and their
+absence is the common, compatible default, not a confirmed weakness.
 
 WEB-CORS-001 is deliberately **passive only**: it never sends a request
 with its own `Origin` header, so it only reads whatever
@@ -102,10 +104,33 @@ dangerous "reflects an arbitrary Origin back with credentials enabled"
 pattern, since confirming that requires sending a probing `Origin` header,
 which this phase's own scope excludes (see
 `packages/security-rules/src/headers/cors.ts`'s doc comment and
-`docs/BACKLOG.md`). Still not implemented: DNSSEC, SPF/DKIM/DMARC,
-fingerprinting, subdomains, mixed content, SRI, and CSP/HSTS deep analysis
-beyond the current presence/max-age checks - see `docs/BACKLOG.md` for the
-roadmap.
+`docs/BACKLOG.md`).
+
+WEB-CSP-002/WEB-CSP-003 are CSP **deep analysis**, deliberately kept as new,
+separate rule IDs rather than folded into WEB-CSP-001 (which still only
+means "CSP present at all"). Both are `NOT_APPLICABLE` (not "zero
+findings") when no CSP is present, so the "CSP is entirely missing" gap is
+never double-counted across three rule IDs. WEB-CSP-002 grades the
+EFFECTIVE script directive (`script-src`, falling back to `default-src` per
+the CSP spec's own fallback rule) for `unsafe-eval`, a bare wildcard, or
+`unsafe-inline` with no nonce/hash present - at the same MEDIUM severity as
+"CSP missing entirely," since these gaps provide materially the same lack
+of script-injection protection. It deliberately does NOT flag `unsafe-inline`
+when a nonce/hash source is also present in the same directive, since CSP3
+browsers ignore `unsafe-inline` in that case. WEB-CSP-003 flags `object-src`
+(falling back to `default-src`, since it is a genuine fetch directive),
+`base-uri`, and `form-action` (neither of which has a `default-src`
+fallback) when completely undeclared or set to a bare wildcard - at LOW
+severity, since exploiting either gap requires a separate HTML-injection
+primitive this scanner cannot observe. It deliberately does not duplicate
+`frame-ancestors` coverage (that stays WEB-FRAME-001's job). Both parsers
+are narrow and intentionally partial, not a full CSP grammar - see
+`packages/security-rules/src/util/csp.ts`'s own doc comment - and are
+fuzz-tested (`fuzz-csp.test.ts`) to never throw or hang on adversarial CSP
+values. Still not implemented: DNSSEC, SPF/DKIM/DMARC, fingerprinting,
+subdomains, mixed content, SRI, arbitrary-origin CORS reflection detection,
+and HSTS deep analysis beyond the current presence/max-age checks - see
+`docs/BACKLOG.md` for the roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
 declared attributes (name, Secure, HttpOnly, SameSite) - see
@@ -148,7 +173,7 @@ releases (spec #27). See `packages/security-rules/src/fingerprint.ts`.
   always 0 (spec #24/#32) - low-confidence signal is visible, never
   score-affecting.
 - The final score is `clamp(0, 100, 100 - sum(effectivePenalty))`.
-- Coverage is the fraction of `RULESET` (currently 13 rules) that reached
+- Coverage is the fraction of `RULESET` (currently 15 rules) that reached
   `EVALUATED`, `PARTIAL`, or `NOT_APPLICABLE` (i.e. a real conclusion was
   reached, including "does not apply"). Only genuine acquisition failures
   (`FAILED`/`UNKNOWN`) reduce coverage. This is computed against

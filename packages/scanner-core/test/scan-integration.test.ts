@@ -17,7 +17,13 @@ describe("end-to-end vertical slice: acquisition -> rules -> findings", () => {
         "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "referrer-policy": "strict-origin-when-cross-origin",
-        "content-security-policy": "default-src 'self'; frame-ancestors 'self'",
+        // base-uri/object-src/form-action added alongside WEB-CSP-002/
+        // WEB-CSP-003 (V1.2.6) - without these, this fixture would no
+        // longer be "well-configured" and would legitimately produce 2 new
+        // LOW findings (missing base-uri, missing form-action; object-src
+        // is still covered by the default-src fallback). Documented,
+        // deliberate fixture update - see CHANGELOG.md's V1.2.6 entry.
+        "content-security-policy": "default-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
         "permissions-policy": "geolocation=()",
         // Added alongside WEB-CORP-001/WEB-COOP-001/WEB-COEP-001 (V1.2.2-4) -
         // without these, this fixture would no longer be "well-configured"

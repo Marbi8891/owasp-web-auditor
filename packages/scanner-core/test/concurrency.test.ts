@@ -45,7 +45,10 @@ describe("concurrency: concurrent scans never cross-contaminate (spec #31)", () 
       "strict-transport-security": "max-age=31536000; includeSubDomains",
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
-      "content-security-policy": "default-src 'self'; frame-ancestors 'self'",
+      // object-src/base-uri/form-action added alongside WEB-CSP-002/
+      // WEB-CSP-003 (V1.2.6) - see scan-integration.test.ts's identical
+      // comment and CHANGELOG.md's V1.2.6 entry.
+      "content-security-policy": "default-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
       "permissions-policy": "geolocation=()",
       "cross-origin-resource-policy": "same-origin",
       "cross-origin-opener-policy": "same-origin",

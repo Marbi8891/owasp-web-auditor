@@ -16,7 +16,10 @@ import { makeHttpObservation, makeObservations, makeTarget } from "./helpers.js"
  * server is exactly the kind of thing this scanner points itself at.
  * WEB-CORS-001 (V1.2.5) reads two headers together (Access-Control-Allow-Origin and
  * Access-Control-Allow-Credentials), so the "all header slots simultaneously" case below is what actually
- * exercises its combined-value logic.
+ * exercises its combined-value logic. WEB-CSP-002/WEB-CSP-003's directive parser (V1.2.6) has its own
+ * dedicated, more targeted fuzz file (fuzz-csp.test.ts) since its internal `;`-delimited structure is
+ * considerably richer than a single-token header value - this file's single-random-string-per-header-slot
+ * cases still exercise it too, just less deeply.
  *
  * This does NOT re-verify specific findings/severities (golden/*.test.ts
  * already does that with hand-picked edge cases) - it only asserts the

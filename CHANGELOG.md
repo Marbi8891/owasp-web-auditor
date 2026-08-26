@@ -4,6 +4,64 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.2.6 - CSP deep analysis
+
+The largest remaining V1.2 subphase, split into two new, stable rule IDs
+rather than overloading WEB-CSP-001 (which still means only "CSP present at
+all"), per the roadmap's own "keep IDs stable, split logically distinct
+problems into separate IDs" guidance.
+
+### Added
+
+- `WEB-CSP-002`: flags a CSP whose effective script directive (`script-src`,
+  falling back to `default-src` per the CSP spec's own fallback rule)
+  allows `unsafe-eval`, a bare wildcard `*` source, or `unsafe-inline`
+  with no nonce/hash source also present in the same directive. Severity
+  MEDIUM - the same tier as "CSP missing entirely" (WEB-CSP-001), since
+  these gaps provide materially the same lack of script-injection
+  protection. Deliberately does NOT flag `unsafe-inline` when a nonce/hash
+  is also present (CSP3 browsers ignore `unsafe-inline` in that case - would
+  otherwise be a false positive) or a wildcard SUBDOMAIN source like
+  `*.cdn.example` (a legitimate, narrower pattern, not a bare wildcard).
+- `WEB-CSP-003`: flags a present CSP that leaves `object-src` (falling back
+  to `default-src`, a genuine fetch-directive fallback), `base-uri`, or
+  `form-action` (neither of which has a `default-src` fallback) completely
+  undeclared or set to a bare wildcard. Severity LOW - exploiting either gap
+  requires a separate HTML-injection primitive this scanner cannot observe.
+  Deliberately does not duplicate `frame-ancestors` coverage (stays
+  WEB-FRAME-001's job).
+- Both new rules are `NOT_APPLICABLE` (not "zero findings") when no CSP is
+  present at all, so "CSP entirely missing" is never double-counted across
+  three rule IDs - the same NOT_APPLICABLE-for-"nothing to check" pattern
+  WEB-HSTS-001/TLS-CERT-001 already use.
+- `packages/security-rules/src/util/csp.ts`: a narrow, intentionally
+  partial CSP directive parser (not a full grammar - same design choice as
+  the existing frame-ancestors/max-age regexes), implementing the CSP
+  spec's own "first directive occurrence wins" and fetch-directive-fallback
+  rules, with exact case-sensitive keyword matching (a miscased
+  `'Unsafe-Inline'` is not honored by any real browser, so treating it as
+  the dangerous keyword would itself be a false positive).
+- 22 new golden tests (13 for WEB-CSP-002, 9 for WEB-CSP-003) plus a
+  dedicated `fuzz-csp.test.ts` (5 tests) fuzzing the parser directly with
+  CSP-shaped adversarial input, on top of the existing
+  fuzz-header-parsers.test.ts coverage every RULESET rule already gets.
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.2.1` -> `1.2.2` (2 rules added).
+- `scan-integration.test.ts`'s and `concurrency.test.ts`'s "well-configured
+  response produces zero findings" fixtures updated to also set
+  `object-src 'none'; base-uri 'self'; form-action 'self'` on their CSP -
+  documented, deliberate golden-fixture updates (not regressions): without
+  them, those fixtures would now legitimately produce 2 new LOW findings
+  each (missing base-uri, missing form-action; object-src was already
+  covered by the existing `default-src 'self'` fallback).
+- `docs/BACKLOG.md`'s "9th security rule" constraint (a V1.1-era note that
+  predates the master-prompt-authorized V1.2 roadmap) restated in its real,
+  permanent form now that the ruleset has grown to 15 rules: new checks
+  always go through the roadmap's own rule-proposal process, never as an
+  ad hoc addition.
+
 ## V1.2.5 - CORS basic posture
 
 The next V1.2 subphase after the CORP/COOP/COEP trio, following the same
