@@ -1,20 +1,21 @@
 # Current State Audit
 
-Performed at the V1.1 -> V1.2 transition point, per the project's own rule
-that no new-feature phase starts until the current one is certified green.
+Performed at the V1.1 -> V1.2 transition point, and updated after
+V1.2.1-V1.2.4, per the project's own rule that no new-feature phase starts
+until the current one is certified green.
 
 ## Gate results (re-verified at time of writing)
 
 ```
 git branch --show-current   -> main
-git status --short          -> (clean; 12 commits ahead of the V1 baseline)
+git status --short          -> (clean; 15 commits ahead of the V1 baseline)
 pnpm run lint                -> PASS (no output = no violations)
 pnpm run typecheck            -> PASS (5/5 packages)
-pnpm test                    -> PASS (37 test files, 333 tests)
+pnpm test                    -> PASS (43 test files, 375 tests)
 pnpm run build                 -> PASS (5/5 packages)
 ```
 
-## Existing rules (unchanged in count/identity since V1.0)
+## Existing rules
 
 | Rule ID | Category | Severity |
 |---|---|---|
@@ -26,70 +27,77 @@ pnpm run build                 -> PASS (5/5 packages)
 | WEB-REFERRER-001 | HEADERS | LOW (internal logic corrected in V1.1, contract unchanged) |
 | WEB-PERMISSIONS-001 | HEADERS | INFO |
 | WEB-FRAME-001 | HEADERS | MEDIUM |
+| WEB-COOKIES-001 | HEADERS | LOW/MEDIUM, graded per cookie (added V1.2.1) |
+| WEB-CORP-001 | HEADERS | INFO/LOW, graded (added V1.2.2) |
+| WEB-COOP-001 | HEADERS | INFO/LOW, graded (added V1.2.3) |
+| WEB-COEP-001 | HEADERS | INFO/LOW, graded (added V1.2.4) |
 
-Exactly 8. No 9th rule was added during V1.1, per explicit constraint.
+12 rules. The original 8's behavior is unchanged (byte-for-byte, aside from
+the V1.1 Referrer-Policy bug fix, which was a documented correction to
+match the real spec, not a policy change). `RULESET_VERSION` is `1.2.0`;
+`scoringVersion` is untouched by any of these additions - only the ruleset
+grew, not the scoring formula.
 
 ## Existing contracts
 
 `packages/contracts` defines `ScanTarget`, `ScanObservations`,
-`HttpObservation`, `TlsCertificateObservation`, `RedirectObservation`,
-`Finding`, `FindingScope`, `Evidence`, `CheckEvaluation`, `ScanResult`,
-`ScanStatus`, `SecurityRule`, `RuleContext`, `RuleResult`, `SecurityScore`.
-None of these shapes changed during V1.1 - hardening added new *internal*
-options (`signal?`, `now?`) to functions, never new required fields to a
-public contract type, so no contract-versioning decision was triggered.
+`HttpObservation` (now includes `cookies: CookieObservation[]`, added
+V1.2.1), `CookieObservation`, `TlsCertificateObservation`,
+`RedirectObservation`, `Finding`, `FindingScope`, `Evidence`,
+`CheckEvaluation`, `ScanResult`, `ScanStatus`, `SecurityRule`,
+`RuleContext`, `RuleResult`, `SecurityScore`. `HttpObservation`/
+`ScanObservations` are internal-only (never serialized into the public
+`ScanResult` JSON contract), so adding a required field to `HttpObservation`
+was not a breaking change to any consumer-facing contract.
 
 ## Existing security controls
 
-SSRF-safe target resolution (IANA range blocklist + transition-mechanism
-unwrapping), DNS-rebinding-safe pinned connections, redirect-chain
-re-validation on every hop, centralized network limits
-(connect/read/total/DNS timeouts, max redirects, max response bytes),
-credential/token header redaction (expanded in V1.1), `AbortSignal`
-cancellation (added in V1.1), atomic `--output` writes (added in V1.1).
-Full detail: `docs/SECURITY_MODEL.md`.
+SSRF-safe target resolution, DNS-rebinding-safe pinned connections,
+redirect-chain re-validation, centralized network limits, credential/token
+header redaction, `AbortSignal` cancellation, atomic `--output` writes
+(all V1.1), plus a documented, narrow, deliberate exception for cookie
+*structure* (never value) since V1.2.1 - see `docs/SECURITY_MODEL.md` and
+`docs/DATA_HANDLING.md`.
 
 ## Test counts
 
 - V1.0 baseline: ~92 test cases, 17 files.
-- V1.1 (current): 333 test cases, 37 files - adversarial SSRF/DNS/redirect
-  tests, TLS certificate edge cases, cancellation tests, resource-exhaustion
-  and concurrency tests, determinism tests, header-dedup proof, expanded
-  golden-rule edge cases, redaction tests, property-based tests (IP
-  classification, score bounds, fingerprint determinism), fuzz tests (URL
-  parser, header/policy parsers), an external-consumer package-exports
-  test, and a canonical 7-invariant security suite.
+- V1.1: 333 test cases, 37 files.
+- V1.2.1-V1.2.4 (current): 375 test cases, 43 files - adds cookie golden
+  tests, a cookie-parser fuzz test, a real-socket cookie-value-never-leaks
+  integration test, and CORP/COOP/COEP golden tests.
 
 ## Existing docs
 
-`README.md`, `docs/SCANNER.md`, `docs/SECURITY_MODEL.md` (both updated in
-V1.1), plus new in V1.1: `docs/HARDENING_REVIEW.md`,
-`docs/DEPENDENCY_AUDIT.md`, `docs/DATA_HANDLING.md`,
-`docs/PERFORMANCE_BASELINE.md`, `docs/BACKLOG.md`, `CHANGELOG.md`,
-`docs/releases/V1_1_REPORT.md`, this file.
+`README.md`, `docs/SCANNER.md`, `docs/SECURITY_MODEL.md`,
+`docs/HARDENING_REVIEW.md`, `docs/DEPENDENCY_AUDIT.md`,
+`docs/DATA_HANDLING.md`, `docs/PERFORMANCE_BASELINE.md`,
+`docs/BACKLOG.md`, `CHANGELOG.md`, `docs/releases/V1_1_REPORT.md`, this
+file - all updated through V1.2.4 where relevant.
 
 ## CURRENT_VERSION
 
-**V1.1, certified green.** All gates pass, all 7 canonical security
-invariants hold (`packages/scanner-core/test/security-invariants.test.ts`),
-a real-network manual smoke test against `example.com`, `www.google.com`,
-a non-existent domain, and a blocked loopback target all produced correct,
-honest output (see `docs/releases/V1_1_REPORT.md`).
+**V1.2.4, certified green.** All gates pass (375/375 tests), the two
+"well-configured response" golden fixtures were deliberately and
+documentedly updated (not silently patched) to include the 3 new headers,
+and no existing rule's behavior changed.
 
 ## NEXT_VERSION
 
-**V1.2.1 - Cookies**, the first subphase of V1.2 (Web/Browser Posture
-Expansion). Per the project's own micro-gate rule, only this one subphase
-starts next - not all of V1.2 at once. Workflow: `CookieObservation`
-contract -> observation wiring -> fixtures -> rule -> golden tests ->
-scoring integration (automatic, since scoring already consumes any
-`Finding`) -> CLI output (automatic, same reason) -> full regression ->
-commit.
+The remaining V1.2 subphases, in order: **V1.2.5 (CORS basic posture)**,
+**V1.2.6 (CSP deep analysis** - the largest remaining V1.2 subphase; likely
+splits into multiple new rule IDs, e.g. `WEB-CSP-002`/`WEB-CSP-003`, per
+the roadmap's own guidance to keep IDs stable and one-issue-per-ID**)**,
+**V1.2.7 (HSTS deep analysis)**, **V1.2.8 (redirect quality)**, then the
+**V1.2 GATE** (full regression against V1-equivalent fixtures before
+V1.3 - TLS/PKI - begins). None of these have been started.
 
 ## BLOCKERS
 
-None. No unresolved security regression, no data-loss risk, no pending
-architectural decision, no dependency replacement under consideration.
-Clear to proceed to V1.2.1 automatically, per the project's own rule that
-normal subphases don't require a stop-and-ask when tests are green and the
-architecture is unchanged.
+None technical. The practical constraint is scope: V1.2.6 (CSP deep
+analysis) and everything from V1.3 onward (TLS/PKI, DNS, Email, HTML,
+Certificate Transparency) are substantial, multi-file efforts in their own
+right, each deserving its own focused pass with review rather than being
+rushed through inside an already very large session. Recommended: treat
+V1.2.1-V1.2.4 (this session's output) as a reviewable checkpoint before
+continuing to V1.2.5 onward.
