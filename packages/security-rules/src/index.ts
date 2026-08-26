@@ -8,12 +8,16 @@ import { referrerPolicyRule } from "./headers/referrer.js";
 import { permissionsPolicyRule } from "./headers/permissions.js";
 import { frameProtectionRule } from "./headers/frame.js";
 import { cookieSecurityRule } from "./headers/cookies.js";
+import { corpRule } from "./headers/corp.js";
+import { coopRule } from "./headers/coop.js";
+import { coepRule } from "./headers/coep.js";
 
 /**
  * The full, ordered ruleset. V1 shipped exactly 8 rules (spec #19/#20 of
  * the V1.1 hardening pass explicitly froze this at 8 for that phase). V1.2
- * begins the roadmap's planned expansion; WEB-COOKIES-001 is the first
- * addition, tracked via RULESET_VERSION below.
+ * begins the roadmap's planned expansion; WEB-COOKIES-001 (V1.2.1) and the
+ * CORP/COOP/COEP trio (V1.2.2-V1.2.4) are additions since, tracked via
+ * RULESET_VERSION below.
  */
 export const RULESET: SecurityRule[] = [
   httpsRedirectRule,
@@ -24,11 +28,14 @@ export const RULESET: SecurityRule[] = [
   referrerPolicyRule,
   permissionsPolicyRule,
   frameProtectionRule,
-  cookieSecurityRule
+  cookieSecurityRule,
+  corpRule,
+  coopRule,
+  coepRule
 ];
 
 /** Bump whenever a rule is added, removed, or has an evaluate()/severity change that alters output. */
-export const RULESET_VERSION = "1.1.0";
+export const RULESET_VERSION = "1.2.0";
 
 export { httpsRedirectRule } from "./http/https-redirect.js";
 export { tlsCertificateRule } from "./tls/cert.js";
@@ -39,4 +46,7 @@ export { referrerPolicyRule } from "./headers/referrer.js";
 export { permissionsPolicyRule } from "./headers/permissions.js";
 export { frameProtectionRule } from "./headers/frame.js";
 export { cookieSecurityRule } from "./headers/cookies.js";
+export { corpRule } from "./headers/corp.js";
+export { coopRule } from "./headers/coop.js";
+export { coepRule } from "./headers/coep.js";
 export { computeFingerprint } from "./fingerprint.js";

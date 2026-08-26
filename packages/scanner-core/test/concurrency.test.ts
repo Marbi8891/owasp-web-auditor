@@ -46,7 +46,10 @@ describe("concurrency: concurrent scans never cross-contaminate (spec #31)", () 
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "content-security-policy": "default-src 'self'; frame-ancestors 'self'",
-      "permissions-policy": "geolocation=()"
+      "permissions-policy": "geolocation=()",
+      "cross-origin-resource-policy": "same-origin",
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-embedder-policy": "require-corp"
     });
     // B: CSP missing only.
     const runB = await scanFixture({
@@ -81,11 +84,24 @@ describe("concurrency: concurrent scans never cross-contaminate (spec #31)", () 
         expect(ruleIds).toEqual(["WEB-HTTPS-001"]);
       } else if (tag === "B") {
         // B has no CSP at all, so both "CSP missing" and "no frame
-        // protection" (no XFO, no CSP frame-ancestors) fire.
-        expect(ruleIds).toEqual(["WEB-CSP-001", "WEB-FRAME-001", "WEB-HTTPS-001"].sort());
+        // protection" (no XFO, no CSP frame-ancestors) fire, plus the 3
+        // cross-origin-isolation headers it also never sets (V1.2.2-4).
+        expect(ruleIds).toEqual(
+          ["WEB-COEP-001", "WEB-COOP-001", "WEB-CORP-001", "WEB-CSP-001", "WEB-FRAME-001", "WEB-HTTPS-001"].sort()
+        );
       } else {
         expect(ruleIds).toEqual(
-          ["WEB-CSP-001", "WEB-FRAME-001", "WEB-HTTPS-001", "WEB-NOSNIFF-001", "WEB-PERMISSIONS-001", "WEB-REFERRER-001"].sort()
+          [
+            "WEB-COEP-001",
+            "WEB-COOP-001",
+            "WEB-CORP-001",
+            "WEB-CSP-001",
+            "WEB-FRAME-001",
+            "WEB-HTTPS-001",
+            "WEB-NOSNIFF-001",
+            "WEB-PERMISSIONS-001",
+            "WEB-REFERRER-001"
+          ].sort()
         );
       }
     }

@@ -4,6 +4,52 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.2.2-V1.2.4 - CORP, COOP, COEP
+
+Three narrow, structurally-identical header rules, each following the same
+micro-gate workflow as V1.2.1 (contract check -> rule -> golden tests ->
+regression -> commit); none required a new observation type since these
+are plain header-presence-and-value checks like the existing CSP/HSTS/
+nosniff rules.
+
+### Added
+
+- `WEB-CORP-001`: flags `Cross-Origin-Resource-Policy` missing (INFO) or
+  present with an unrecognized value (LOW; recognized:
+  `same-origin`/`same-site`/`cross-origin`).
+- `WEB-COOP-001`: flags `Cross-Origin-Opener-Policy` missing (INFO) or
+  unrecognized (LOW; recognized: `unsafe-none`/`same-origin-allow-popups`/
+  `same-origin`/`noopener-allow-popups`).
+- `WEB-COEP-001`: flags `Cross-Origin-Embedder-Policy` missing (INFO) or
+  unrecognized (LOW; recognized: `unsafe-none`/`require-corp`/
+  `credentialless`).
+- 22 new golden tests (7-8 per rule) plus the 3 new header names added to
+  the existing fuzz-header-parsers suite.
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.1.0` -> `1.2.0` (3 rules added).
+- `scan-integration.test.ts`'s and `concurrency.test.ts`'s "well-configured
+  response produces zero findings" fixtures updated to also set these 3
+  headers - documented, deliberate golden-fixture updates (not
+  regressions): without them, those fixtures would now legitimately
+  produce 3 new INFO findings each, since absence of CORP/COOP/COEP is a
+  real, correctly-detected fact about a fixture that doesn't set them.
+  Fixtures representing intentionally-incomplete configurations (B/C in
+  `concurrency.test.ts`, the "missing CSP" case in
+  `scan-integration.test.ts`) had their expected finding-ID lists extended
+  to include the 3 new rule IDs, since those fixtures genuinely don't set
+  these headers either.
+
+### Fixed (incidental, found during this subphase)
+
+- `fuzz-header-parsers.test.ts` (committed during V1.1) contained a raw
+  NUL byte and a raw U+2028 LINE SEPARATOR character in its fuzz alphabet
+  array, in place of two intended plain-space characters - harmless to
+  test correctness (the file was valid UTF-8 and every test using it
+  passed), but caused `grep`/`file` to misidentify the file as binary.
+  Rewritten with explicit-intent-only characters.
+
 ## V1.2.1 - Cookies
 
 The first subphase of V1.2 (Web/Browser Posture Expansion), following

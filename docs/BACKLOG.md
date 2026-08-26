@@ -30,7 +30,6 @@ deferred.
 
 ## P2
 
-- **CORP/COOP/COEP header analysis** - V1.2.2-V1.2.4 in the roadmap.
 - **Basic CORS posture** (`Access-Control-Allow-Origin: *` combined with
   `Access-Control-Allow-Credentials`) - V1.2.5. Explicitly NOT active CORS
   probing (no offensive payloads) per the roadmap's own constraint.

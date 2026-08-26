@@ -68,21 +68,27 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-PERMISSIONS-001 | HEADERS | INFO | `Permissions-Policy` missing entirely |
 | WEB-FRAME-001 | HEADERS | MEDIUM | Neither `X-Frame-Options` (DENY/SAMEORIGIN) nor a CSP `frame-ancestors` directive present |
 | WEB-COOKIES-001 | HEADERS | LOW (graded, per cookie) | A `Set-Cookie` cookie missing `Secure` (over HTTPS), `HttpOnly`, or `SameSite`, or combining `SameSite=None` without `Secure` |
+| WEB-CORP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Resource-Policy` missing or not `same-origin`/`same-site`/`cross-origin` |
+| WEB-COOP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Opener-Policy` missing or not a recognized value |
+| WEB-COEP-001 | HEADERS | INFO (LOW if invalid) | `Cross-Origin-Embedder-Policy` missing or not `unsafe-none`/`require-corp`/`credentialless` |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
 grading for TLS-CERT-001 and the max-age grading for WEB-HSTS-001, is in the
 rule source files under `packages/security-rules/src/`.
 
-**V1 shipped exactly 8 rules by design (spec #20); V1.2.1 added the 9th
-(WEB-COOKIES-001)** - see `RULESET_VERSION` in
-`packages/security-rules/src/index.ts`, bumped for this addition per this
-project's own contract-versioning rule (adding a rule bumps
-`rulesetVersion`, not `scoringVersion` - the scoring formula itself is
-unchanged). Still not implemented: CORS, DNSSEC, SPF/DKIM/DMARC,
-fingerprinting, subdomains, mixed content, SRI, CORP/COOP/COEP, and CSP/HSTS
-deep analysis beyond the current presence/max-age checks - see
-`docs/BACKLOG.md` for the roadmap.
+**V1 shipped exactly 8 rules by design (spec #20). V1.2 added 4 more since:
+V1.2.1's WEB-COOKIES-001, then V1.2.2-V1.2.4's CORP/COOP/COEP trio** - see
+`RULESET_VERSION` in `packages/security-rules/src/index.ts` (now `1.2.0`),
+bumped for each addition per this project's own contract-versioning rule
+(adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
+formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
+rated above INFO (an unrecognized-but-present value is LOW) - these are
+narrow cross-origin-isolation controls most sites don't need, and their
+absence is the common, compatible default, not a confirmed weakness. Still
+not implemented: CORS, DNSSEC, SPF/DKIM/DMARC, fingerprinting, subdomains,
+mixed content, SRI, and CSP/HSTS deep analysis beyond the current
+presence/max-age checks - see `docs/BACKLOG.md` for the roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
 declared attributes (name, Secure, HttpOnly, SameSite) - see
