@@ -70,13 +70,48 @@ deferred.
   accounting (one extra request per scan), and an explicit decision that a
   benign, non-attacker-controlled test `Origin` value does not count as
   "offensive" under the roadmap's own no-active-exploitation constraint.
-- **TLS/PKI expansion**: protocol version negotiation (TLS 1.0-1.3),
-  cipher suite classification, certificate chain depth, key
-  algorithm/size, ALPN observation. Sequenced as V1.3 in the roadmap -
-  explicitly gated on V1.2 being green first, and each new TLS handshake
-  added must reuse the exact same Safe Target Policy / pinned-connection
-  primitives as the existing certificate inspector, never a parallel
-  `tls.connect()` call that bypasses them.
+- **TLS protocol-version weak detection**: `TlsCertificateObservation.protocol`
+  (captured V1.3.1) is observed but not graded by any rule. Node's TLS
+  client defaults to `minVersion: TLSv1.2` (no override set anywhere in
+  this codebase), so under current client settings `protocol` will only
+  ever read "TLSv1.2" or "TLSv1.3" on a successfully completed scan - a
+  server that only supports TLS 1.0/1.1 simply fails the handshake
+  (`TLS_HANDSHAKE_FAILED`), it never surfaces as a completed scan with an
+  observable low protocol version. A rule grading `protocol` today would be
+  unable to ever fire against a real weak-protocol server - it would only
+  catch a value this client already refuses to negotiate below. Implementing
+  this defensibly requires a deliberate, separately-reviewed change: either
+  lowering this scanner's own `minVersion` for one dedicated probe
+  connection (so a legacy-only server completes a handshake and its actual
+  negotiated version becomes observable), or a multi-handshake negotiation
+  probe similar to the cipher-suite item below. Not a one-line addition.
+- **TLS weak cipher-suite classification ("TLS-CIPHER-001")**: considered
+  and deliberately NOT implemented alongside `TLS-KEY-001` in V1.3.1 - see
+  that rule file's own doc comment (`security-rules/src/tls/key-strength.ts`)
+  for the full reasoning. In short: this runtime's own
+  `tls.DEFAULT_CIPHERS` already excludes every classically-weak cipher
+  family (`!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA`), and
+  `scanner-core/src/tls/inspect.ts` sets no `ciphers` override - so a weak
+  cipher can never be the one actually negotiated and observed by this
+  scanner's client today. A denylist rule against `cipherName`/
+  `cipherStandardName` would be unable to ever fire in practice. Same
+  underlying cause and same fix shape as the protocol-version item above:
+  needs a deliberate, separately-reviewed expansion of what this scanner's
+  TLS client offers during a dedicated observation-only probe, not a plain
+  rule addition.
+- **Certificate chain depth/completeness analysis**: deferred out of
+  V1.3.1 due to genuine uncertainty (not yet empirically verified in this
+  environment) about whether Node's `issuerCertificate` chain on
+  `getPeerCertificate(true)` reflects only what the SERVER actually sent,
+  or is silently completed/reordered against the local trust store - that
+  distinction changes what a "chain depth" finding could honestly claim.
+  Needs a dedicated investigation (e.g. a fixture server that deliberately
+  omits an intermediate) before any rule is written against it.
+- **ALPN protocol grading**: `TlsCertificateObservation.alpnProtocol`
+  (captured V1.3.1) is observed only - there is no defensible good/bad
+  signal from which protocol a server selected (h2 vs http/1.1 is a
+  performance/feature choice, not a security posture), so no rule is
+  planned against it. Kept as a documented non-goal, not an open item.
 - **DNS posture** (A/AAAA/CNAME/NS/MX/TXT/CAA records, DNSSEC status, CAA
   policy) as a category deliberately separate from the SSRF-safe resolver -
   they can share low-level DNS primitives but must never share behavior

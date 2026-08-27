@@ -82,7 +82,13 @@ export function inspectTlsCertificate(
         port,
         servername: hostname,
         rejectUnauthorized: false,
-        timeout: timeoutMs
+        timeout: timeoutMs,
+        // Purely observational: offering ALPN does not change which
+        // certificate is presented or which protocol/cipher gets picked -
+        // it only lets `socket.alpnProtocol` report a value when the server
+        // participates in ALPN at all (V1.3.1). Never acted upon beyond
+        // capturing it as evidence.
+        ALPNProtocols: ["h2", "http/1.1"]
       },
       () => {
         try {
@@ -102,6 +108,20 @@ export function inspectTlsCertificate(
           const subject = formatCertName(cert.subject as CertName);
           const authorizationError = socket.authorized ? undefined : String(socket.authorizationError ?? "unknown");
 
+          const protocol = socket.getProtocol();
+          const cipher = socket.getCipher();
+          // `alpnProtocol` is `null` pre-handshake, `false` when ALPN was
+          // offered but nothing was selected, or the protocol string.
+          const alpn = socket.alpnProtocol;
+
+          // Identify the key algorithm only from fields that are exclusive
+          // to that algorithm family - never guessed from `bits` alone
+          // (see TlsKeyType's own doc comment: anything else stays "unknown").
+          let keyType: TlsCertificateObservation["keyType"];
+          if (cert.modulus !== undefined) keyType = "RSA";
+          else if (cert.asn1Curve !== undefined || cert.nistCurve !== undefined) keyType = "EC";
+          else if (cert.bits !== undefined) keyType = "unknown";
+
           const observation: TlsCertificateObservation = {
             present: true,
             ...(validFrom !== undefined ? { validFrom } : {}),
@@ -111,7 +131,13 @@ export function inspectTlsCertificate(
             ...(subject !== undefined ? { subject } : {}),
             ...(daysUntilExpiration !== undefined ? { daysUntilExpiration } : {}),
             authorized: socket.authorized,
-            ...(authorizationError !== undefined ? { authorizationError } : {})
+            ...(authorizationError !== undefined ? { authorizationError } : {}),
+            ...(protocol !== null ? { protocol } : {}),
+            ...(cipher?.name !== undefined ? { cipherName: cipher.name } : {}),
+            ...(cipher?.standardName ? { cipherStandardName: cipher.standardName } : {}),
+            ...(typeof alpn === "string" ? { alpnProtocol: alpn } : {}),
+            ...(keyType !== undefined ? { keyType } : {}),
+            ...(cert.bits !== undefined ? { keyBits: cert.bits } : {})
           };
           finish(() => resolve(observation));
         } catch (err) {

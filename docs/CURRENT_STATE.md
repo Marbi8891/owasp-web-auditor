@@ -3,17 +3,18 @@
 Performed at the V1.1 -> V1.2 transition point, and updated after each
 V1.2 subphase since, per the project's own rule that no new-feature phase
 starts until the current one is certified green. Most recently updated
-after V1.2.8 (redirect quality) and the V1.2 GATE regression pass -
-**all of V1.2 is now complete and certified.**
+after V1.3.1 (TLS certificate key strength) - the first V1.3 (TLS/PKI)
+subphase, following the V1.2 GATE regression pass that certified all of
+V1.2 complete.
 
 ## Gate results (re-verified at time of writing)
 
 ```
 git branch --show-current   -> main
-git status --short          -> (clean; 19 commits ahead of the V1 baseline)
+git status --short          -> (clean; 20 commits ahead of the V1 baseline)
 pnpm run lint                -> PASS (no output = no violations)
 pnpm run typecheck            -> PASS (5/5 packages)
-pnpm test                    -> PASS (49 test files, 437 tests)
+pnpm test                    -> PASS (50 test files, 452 tests)
 pnpm run build                 -> PASS (5/5 packages)
 ```
 
@@ -38,33 +39,37 @@ pnpm run build                 -> PASS (5/5 packages)
 | WEB-CSP-003 | HEADERS | LOW (V1.2.6, NOT_APPLICABLE when no CSP) |
 | WEB-HSTS-002 | TRANSPORT | LOW/INFO, graded (V1.2.7, NOT_APPLICABLE when no valid HSTS) |
 | WEB-REDIRECT-001 | TRANSPORT | HIGH/INFO, graded (V1.2.8) |
+| TLS-KEY-001 | TLS | HIGH, graded, only when key algorithm positively identified (V1.3.1) |
 
-17 rules (up from V1's 8; within the roadmap's own 40-60 target range for
+18 rules (up from V1's 8; within the roadmap's own 40-60 target range for
 the eventual full V2.0 ruleset). The original 8's behavior is unchanged
 byte-for-byte, aside from the V1.1 Referrer-Policy bug fix (a documented
 correction to match the real spec, not a policy change) - re-verified as
 part of the V1.2 GATE below. WEB-CSP-001 and WEB-HSTS-001 are also both
 unchanged - each deep-analysis pass got a new, stable ID rather than being
-folded into the existing one. `RULESET_VERSION` is `1.2.4`; `scoringVersion`
-is untouched by any V1.2 addition - only the ruleset grew, not the scoring
-formula.
+folded into the existing one. `RULESET_VERSION` is `1.3.0`; `scoringVersion`
+is untouched by any V1.2 or V1.3.1 addition - only the ruleset grew, not
+the scoring formula.
 
 ## Existing contracts
 
 `packages/contracts` defines `ScanTarget`, `ScanObservations`,
 `HttpObservation` (now includes `cookies: CookieObservation[]`, added
-V1.2.1), `CookieObservation`, `TlsCertificateObservation`,
-`RedirectObservation`, `Finding`, `FindingScope`, `Evidence`,
-`CheckEvaluation`, `ScanResult`, `ScanStatus`, `SecurityRule`,
-`RuleContext`, `RuleResult`, `SecurityScore`. `HttpObservation`/
-`ScanObservations` are internal-only (never serialized into the public
-`ScanResult` JSON contract), so adding a required field to `HttpObservation`
-in V1.2.1 was not a breaking change to any consumer-facing contract. Every
-V1.2 rule after that (CORP/COOP/COEP, CORS, the CSP pair, HSTS deep, and
-redirect quality) introduced NO new contract type at all - all of them
-read facts already captured by existing `HttpObservation` fields
-(`headers`, `redirects`) via new internal parsers/helpers, never a new
-acquisition primitive.
+V1.2.1), `CookieObservation`, `TlsCertificateObservation` (gained
+`protocol`/`cipherName`/`cipherStandardName`/`alpnProtocol`/`keyType`/
+`keyBits` in V1.3.1, plus the new `TlsKeyType` union), `RedirectObservation`,
+`Finding`, `FindingScope`, `Evidence`, `CheckEvaluation`, `ScanResult`,
+`ScanStatus`, `SecurityRule`, `RuleContext`, `RuleResult`, `SecurityScore`.
+`HttpObservation`/`TlsCertificateObservation`/`ScanObservations` are
+internal-only (never serialized into the public `ScanResult` JSON
+contract), so adding fields to either in V1.2.1 or V1.3.1 was not a
+breaking change to any consumer-facing contract. Every V1.2 rule after
+cookies (CORP/COOP/COEP, CORS, the CSP pair, HSTS deep, and redirect
+quality) introduced NO new contract type at all - all of them read facts
+already captured by existing `HttpObservation` fields (`headers`,
+`redirects`) via new internal parsers/helpers, never a new acquisition
+primitive. V1.3.1 is the first phase since V1.2.1 to extend a contract
+type again, and the first ever to extend `TlsCertificateObservation`.
 
 ## Existing security controls
 
@@ -77,7 +82,12 @@ header redaction, `AbortSignal` cancellation, atomic `--output` writes
 request and sends no additional header of its own - all are pure reads of
 the existing single-request acquisition (or, for WEB-REDIRECT-001, the
 existing redirect-chain trace), introducing no new network surface across
-the entire V1.2 phase.
+the entire V1.2 phase. V1.3.1's TLS observation extension reuses the exact
+same already-established TLS socket TLS-CERT-001 already inspects - no new
+`tls.connect()` call, no change to `minVersion`/`ciphers`/target resolution;
+the only connection-option change is adding `ALPNProtocols` (purely
+observational - does not alter which certificate is served or which
+cipher/protocol is negotiated).
 
 ## Test counts
 
@@ -87,8 +97,10 @@ the entire V1.2 phase.
 - V1.2.5: 386 test cases, 44 files.
 - V1.2.6: 413 test cases, 47 files.
 - V1.2.7: 425 test cases, 48 files.
-- V1.2.8 (current, V1.2 complete): 437 test cases, 49 files - adds
+- V1.2.8 (V1.2 complete): 437 test cases, 49 files - adds
   WEB-REDIRECT-001 golden tests (12).
+- V1.3.1 (current): 452 test cases, 50 files - adds TLS-KEY-001 golden
+  tests (15).
 
 ## Existing docs
 
@@ -96,8 +108,8 @@ the entire V1.2 phase.
 `docs/HARDENING_REVIEW.md`, `docs/DEPENDENCY_AUDIT.md`,
 `docs/DATA_HANDLING.md`, `docs/PERFORMANCE_BASELINE.md`,
 `docs/BACKLOG.md`, `CHANGELOG.md`, `docs/releases/V1_1_REPORT.md`,
-`docs/releases/V1_2_REPORT.md` (new - the V1.2 GATE completion report),
-this file - all updated through the V1.2 GATE.
+`docs/releases/V1_2_REPORT.md` (the V1.2 GATE completion report),
+this file - all updated through V1.3.1.
 
 ## V1.2 GATE (regression pass, performed at time of writing)
 
@@ -148,31 +160,88 @@ documented/tested.
 
 **Conclusion: V1.2 GATE PASSED.** No regression found; V1.3 may begin.
 
+## V1.3.1 (TLS certificate key strength, performed at time of writing)
+
+The first V1.3 subphase. Followed the same CONTRACT -> OBSERVATION ->
+FIXTURE -> RULE -> FINDING -> SCORING -> OUTPUT -> DOCUMENTATION sequence
+as every V1.2 subphase, plus one extra up-front step this phase's
+"genuinely new subsystem" status called for: verifying, against this
+runtime's actual `tls.DEFAULT_CIPHERS` and the existing `tls.connect()`
+call's options, which TLS-layer facts could and could not be defensibly
+graded yet - see `packages/security-rules/src/tls/key-strength.ts`'s doc
+comment for the full reasoning that produced TLS-KEY-001 as the one rule
+implemented, with protocol-version grading, cipher-suite grading, and
+chain-depth analysis all deliberately deferred (`docs/BACKLOG.md`).
+
+- Zero rule files from V1.1/V1.2 were touched - `git status --short` before
+  this subphase's commit shows exactly `packages/contracts/src/observation.ts`,
+  `packages/scanner-core/src/tls/inspect.ts`, and
+  `packages/security-rules/src/index.ts` modified, plus two new files
+  (`tls/key-strength.ts`, its golden test) and a `docs/BACKLOG.md` update -
+  no existing `evaluate()` body changed.
+- The one connection-option change (`ALPNProtocols` added to
+  `tls.connect()`) was verified not to alter certificate selection or
+  cipher/protocol negotiation - it only makes `socket.alpnProtocol`
+  populated when the server participates in ALPN; existing TLS-hardening
+  and integration tests exercising real handshakes
+  (`tls-hardening.test.ts`, `scan-integration.test.ts`,
+  `concurrency.test.ts`, `determinism.test.ts`, `cancellation.test.ts`,
+  `resource-exhaustion.test.ts`) all still pass unmodified.
+- No golden-fixture drift: the shared self-signed fixture certificate is
+  generated at `rsa:2048`, exactly at TLS-KEY-001's own minimum, so
+  `scan-integration.test.ts`'s "well-configured HTTPS" fixture still
+  produces zero findings - confirmed by rerunning the full suite, not
+  assumed.
+- `security-invariants.test.ts` and `determinism.test.ts`'s
+  `RULESET.length`-based assertions scaled automatically to 18 rules with
+  no changes needed, same as every V1.2 subphase.
+- No SSRF/DNS-rebinding/redirect-safety regression: the only file touched
+  under `packages/scanner-core/src/` was `tls/inspect.ts`, and only to add
+  read-only observation of fields Node already exposes on the
+  already-established socket/certificate - no new network primitive, no
+  change to target resolution, pinning, or the TLS client's negotiation
+  settings (`minVersion`/`ciphers` remain unset, i.e. still Node's secure
+  defaults).
+- `RULESET_VERSION` bumped `1.2.4` -> `1.3.0` (1 rule added), documented in
+  `CHANGELOG.md`; `scoringVersion` untouched.
+
+**Conclusion: V1.3.1 verified green.** 452/452 tests, no regression found.
+
 ## CURRENT_VERSION
 
-**V1.2 (through V1.2.8), certified green and gated.** All gates pass
-(437/437 tests). This is the first version boundary (not just subphase)
-checkpoint since V1.1.
+**V1.3.1 (TLS certificate key strength), certified green.** All gates pass
+(452/452 tests). First subphase of V1.3 (TLS/PKI) complete.
 
 ## NEXT_VERSION
 
-**V1.3 - TLS/PKI**: protocol version negotiation (TLS 1.0-1.3), cipher
-suite classification, certificate chain depth, key algorithm/size, ALPN
-observation. This is where the roadmap moves into a genuinely new
-subsystem rather than incremental header-rule additions - every new TLS
-handshake added must reuse the exact same Safe Target Policy /
-pinned-connection primitives as the existing certificate inspector
-(`packages/scanner-core/src/tls/`), never a parallel `tls.connect()` call
-that bypasses them. Not started.
+Remaining V1.3 work, each requiring its own dedicated scoping pass before
+implementation (see `docs/BACKLOG.md`'s TLS entries for why none of these
+are a simple next PR):
+
+- **TLS protocol-version grading** - needs a deliberate, separately-
+  reviewed decision on how to make a legacy-only server's actual protocol
+  version observable (this client already refuses to negotiate below
+  TLSv1.2), e.g. a dedicated lowered-`minVersion` probe connection.
+- **TLS cipher-suite grading** - same shape of problem: this client's
+  default cipher list already excludes every classically-weak family, so
+  observing one requires deliberately widening what the client offers
+  during a dedicated observation probe.
+- **Certificate chain depth/completeness analysis** - blocked on an
+  unresolved empirical question (does `issuerCertificate` reflect only
+  what the server sent, or a locally-completed chain?) that needs a
+  dedicated investigation, not a rule written on an unverified assumption.
+
+After V1.3 is fully scoped and complete, V1.4 (DNS posture) is next per
+the roadmap's fixed sequencing.
 
 ## BLOCKERS
 
-None technical. All of V1.2 (8 subphases, 9 new rules, zero regressions,
-zero SSRF/safety-surface changes) is now complete and gated. V1.3 is a
-larger, structurally different undertaking than any single V1.2 subphase -
-it involves new TLS handshake logic, not just new header-parsing rules -
-and is exactly the kind of "genuinely new subsystem" boundary the roadmap
-itself calls out as worth a deliberate, separately-scoped pass rather than
-folding into the same continuous run as V1.2's incremental rule additions.
-Recommended: treat the V1.2 GATE's completion as the checkpoint to pause
-at and confirm direction before starting V1.3's TLS/PKI work.
+None technical. V1.3.1 is complete and gated (452/452 tests, zero
+regressions, zero SSRF/safety-surface changes, zero new network
+primitives). The three remaining V1.3 items above are each blocked on a
+deliberate scoping decision, not on any defect - none are "ready to
+implement next" without that decision being made first, consistent with
+the roadmap's own "if you can't answer the quality-bar questions
+confidently, do not implement yet" rule. No pause recommended before
+continuing: V1.3.1 was a normal, fully-green subphase like any V1.2
+subphase, not a breaking architectural decision.

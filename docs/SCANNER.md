@@ -76,6 +76,7 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-CSP-003 | HEADERS | LOW | Present CSP leaves `object-src` (or `default-src` fallback), `base-uri`, or `form-action` undeclared or wildcarded |
 | WEB-HSTS-002 | TRANSPORT | LOW (INFO for preload-eligibility) | Valid HSTS missing `includeSubDomains`, or declaring `preload` without meeting its minimums |
 | WEB-REDIRECT-001 | TRANSPORT | HIGH (INFO for long chains) | Redirect chain downgrades HTTPS->HTTP mid-chain, or has 3+ hops |
+| TLS-KEY-001 | TLS | HIGH | Certificate key is RSA < 2048 bits or EC < 224 bits (only when the algorithm is positively identified) |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
@@ -85,9 +86,10 @@ rule source files under `packages/security-rules/src/`.
 **V1 shipped exactly 8 rules by design (spec #20). V1.2 added 9 more since:
 V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, V1.2.5's
 WEB-CORS-001, V1.2.6's WEB-CSP-002/WEB-CSP-003 pair, V1.2.7's WEB-HSTS-002,
-then V1.2.8's WEB-REDIRECT-001 - completing V1.2's individual subphases**
+then V1.2.8's WEB-REDIRECT-001 - completing V1.2's individual subphases.
+V1.3.1 adds TLS-KEY-001, the first V1.3 (TLS/PKI) rule.**
 - see `RULESET_VERSION` in `packages/security-rules/src/index.ts`
-(now `1.2.4`),
+(now `1.3.0`),
 bumped for each addition per this project's own contract-versioning rule
 (adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
 formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
@@ -156,10 +158,30 @@ intelligence, an allowlist) this scanner doesn't have would be exactly the
 "legitimate business redirect decision flagged without risk evidence" the
 roadmap explicitly warns against.
 
+TLS-KEY-001 (V1.3.1, the first V1.3/TLS-PKI rule) grades the certificate's
+own public-key algorithm and size - RSA below 2048 bits, or EC below 224
+bits - read from the SAME TLS connection TLS-CERT-001 already inspects (no
+new handshake, no new `tls.connect()` call). It only ever fires when
+`TlsCertificateObservation.keyType` positively identifies the algorithm as
+`"RSA"` or `"EC"`; an unrecognized algorithm (`"unknown"`, e.g. Ed25519, or
+any key whose identifying fields Node did not surface) is never guessed at
+and never flagged. V1.3.1 also extended `TlsCertificateObservation` with
+`protocol`/`cipherName`/`cipherStandardName`/`alpnProtocol` - all four are
+observed and serialized into evidence-adjacent internal state but
+deliberately NOT graded by any rule yet: this scanner's own TLS client uses
+Node's defaults (no explicit `minVersion`, no `ciphers` override), which
+already refuse to negotiate TLS below 1.2 or any classically-weak cipher -
+so a naive rule grading either field could never actually observe a weak
+value in practice, and would fail this project's own "what does failure
+prove" quality-bar question. See `packages/security-rules/src/tls/key-strength.ts`'s
+own doc comment and `docs/BACKLOG.md` for the full reasoning and what a
+future, deliberately-scoped fix would require.
+
 Still not implemented: DNSSEC, SPF/DKIM/DMARC, fingerprinting,
 subdomains, mixed content, SRI, arbitrary-origin CORS reflection detection,
-CSP style-src analysis, and cross-host redirect risk scoring - see
-`docs/BACKLOG.md` for the roadmap.
+CSP style-src analysis, cross-host redirect risk scoring, TLS
+protocol-version grading, TLS cipher-suite grading, and certificate chain
+depth/completeness analysis - see `docs/BACKLOG.md` for the roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
 declared attributes (name, Secure, HttpOnly, SameSite) - see

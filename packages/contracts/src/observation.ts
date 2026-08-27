@@ -60,6 +60,14 @@ export type HttpObservation = {
   finalProtocol: "http:" | "https:";
 };
 
+/**
+ * The two identifiable public-key algorithm families this scanner can grade
+ * a key size against. Anything else (e.g. Ed25519/Ed448, or a key whose
+ * algorithm-identifying fields Node did not surface) is deliberately left
+ * as "unknown" rather than guessed - see TLS-KEY-001's own doc comment.
+ */
+export type TlsKeyType = "RSA" | "EC" | "unknown";
+
 /** TLS certificate facts for the final HTTPS connection, when applicable. */
 export type TlsCertificateObservation = {
   present: boolean;
@@ -72,6 +80,27 @@ export type TlsCertificateObservation = {
   /** True when the chain failed standard verification (self-signed, expired, hostname mismatch, etc). */
   authorized?: boolean;
   authorizationError?: string;
+  /**
+   * The negotiated TLS protocol version (e.g. "TLSv1.3", "TLSv1.2"), from
+   * the already-established socket - no second connection, no changed
+   * connect() options (V1.3.1). Under this scanner's own current client
+   * settings (no explicit `minVersion`), Node itself already refuses to
+   * negotiate below TLSv1.2, so this will read TLSv1.2 or TLSv1.3 for
+   * every real-world successful scan today - captured for completeness and
+   * to future-proof the contract, not yet graded by any rule (see
+   * docs/BACKLOG.md's "TLS protocol-version weak detection" entry for why).
+   */
+  protocol?: string;
+  /** The negotiated cipher's OpenSSL name, e.g. "ECDHE-RSA-AES128-GCM-SHA256". */
+  cipherName?: string;
+  /** The negotiated cipher's IANA standard name, e.g. "TLS_AES_128_GCM_SHA256", when Node exposes one. */
+  cipherStandardName?: string;
+  /** The ALPN protocol negotiated (e.g. "h2", "http/1.1"), when the client offered ALPN and the server selected one. Observed only - not graded by any rule (no defensible good/bad signal; see docs/BACKLOG.md). */
+  alpnProtocol?: string;
+  /** RSA or EC, when Node's certificate fields let this scanner identify it with confidence; "unknown" otherwise (never guessed). */
+  keyType?: TlsKeyType;
+  /** Key size in bits, for RSA or EC keys only (paired with `keyType`). */
+  keyBits?: number;
 };
 
 /** Safe-to-serialize acquisition failure, kept alongside observations so rules can tell

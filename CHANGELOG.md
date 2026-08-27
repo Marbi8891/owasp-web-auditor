@@ -4,6 +4,63 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.3.1 - TLS certificate key strength (first V1.3/TLS-PKI subphase)
+
+The first genuinely new subsystem since V1.1 hardening (V1.2 was all
+header/redirect rules reading the existing single HTTP response). Extends
+TLS observation on the SAME already-established connection
+`TLS-CERT-001` already inspects - no new handshake, no new `tls.connect()`
+call, no change to the Safe Target Policy / pinned-connection primitives.
+
+### Added
+
+- `TlsCertificateObservation` gains six new optional fields (all
+  internal-only, never part of the public `ScanResult` JSON contract):
+  `protocol`, `cipherName`, `cipherStandardName`, `alpnProtocol`,
+  `keyType` (`"RSA" | "EC" | "unknown"`), `keyBits`. All six are read from
+  the existing `tls.connect()` socket in `scanner-core/src/tls/inspect.ts`
+  after the handshake already completes for certificate inspection;
+  `ALPNProtocols: ["h2", "http/1.1"]` was added to that connection's
+  options purely so `socket.alpnProtocol` has something to report -
+  offering ALPN does not change which certificate is presented or which
+  cipher/protocol is negotiated.
+- `TLS-KEY-001`: flags a certificate whose key is RSA below 2048 bits or EC
+  below 224 bits - both real, well-documented CA/browser-baseline minimums
+  (CA/Browser Forum Baseline Requirements; NIST SP 800-57), HIGH
+  severity/HIGH confidence. Fires ONLY when `keyType` positively identifies
+  the algorithm - "unknown" (Ed25519/Ed448, or any key whose
+  identifying fields Node did not surface) is never guessed at or flagged.
+  15 new golden tests, including explicit coverage of the RSA-at-exactly-
+  2048/EC-at-exactly-224 non-flagging boundary and the `keyType`-present-
+  but-`keyBits`-missing non-flagging case.
+- A sibling idea, a weak-cipher-suite denylist rule ("TLS-CIPHER-001"), was
+  considered and deliberately NOT implemented in this subphase: verified
+  directly against this runtime's `tls.DEFAULT_CIPHERS` that Node's own
+  default client cipher list already excludes every classically-weak
+  cipher family this scanner's `tls.connect()` call could ever negotiate
+  (no `ciphers` override is set), so a weak cipher can never actually be
+  the one observed and graded - a rule that can never see its own failure
+  condition fails this project's own "what does failure prove" quality-bar
+  question. Recorded as a `docs/BACKLOG.md` LATER item along with the
+  already-known TLS protocol-version grading deferral (Node defaults to
+  `minVersion: TLSv1.2`, so `protocol` can likewise never observably read a
+  legacy value under current client settings) and a new certificate
+  chain-depth/completeness deferral (genuine, not-yet-resolved uncertainty
+  about whether Node's `issuerCertificate` chain reflects only what the
+  server sent, or is silently completed against the local trust store).
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.2.4` -> `1.3.0` (1 rule added - the "V1.3.0"
+  form is used, not "1.2.5", to mark this as the start of the V1.3
+  version boundary rather than another V1.2 subphase). `scoringVersion`
+  untouched - only the ruleset grew.
+- No existing golden fixture needed updating - the shared self-signed test
+  fixture certificate (`getSelfSignedCert()`) is generated at `rsa:2048`,
+  exactly at TLS-KEY-001's own minimum, so it produces zero findings; this
+  boundary is itself asserted by a dedicated golden test
+  ("does not flag a 2048-bit RSA key (exactly at the minimum)").
+
 ## V1.2.8 - Redirect quality
 
 The last individual V1.2 subphase - grades the already-collected
