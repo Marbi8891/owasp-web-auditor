@@ -112,6 +112,44 @@ export type AcquisitionError = {
 };
 
 /**
+ * One CAA (RFC 8659) resource record. Mirrors Node's own `dns.CaaRecord`
+ * shape exactly (one of `issue`/`issuewild`/`iodef`/`contactemail`/
+ * `contactphone` set per record, matching whichever tag that record
+ * carried) rather than a generic `{tag, value}` pair, so this stays an
+ * honest, undistorted copy of what Node itself reports. Captured for
+ * future CAA-policy-content analysis; V1.4.1's own rule (`DNS-CAA-001`)
+ * only checks for the PRESENCE of any record, never these field values.
+ */
+export type CaaRecordObservation = {
+  critical: boolean;
+  issue?: string;
+  issuewild?: string;
+  iodef?: string;
+  contactemail?: string;
+  contactphone?: string;
+};
+
+/**
+ * Result of the RFC 8659 SS3 CAA lookup chain: the exact target hostname,
+ * then each successive parent label dropped, down to and including the
+ * registrable domain (public-suffix-plus-one) - see
+ * `scanner-core/src/dns/inspect.ts`'s own doc comment for the full
+ * algorithm and its documented limitation (no climb at all for a hostname
+ * the Public Suffix List doesn't recognize).
+ */
+export type DnsCaaObservation = {
+  /** Every hostname actually queried during the climb, in climb order (exact host first). */
+  checkedHostnames: string[];
+  /**
+   * The CAA RRset found at the first level (in climb order) that returned
+   * one; empty when NONE of `checkedHostnames` published a CAA record -
+   * itself a real, meaningful conclusion (RFC 8659: no restriction is in
+   * effect anywhere in the applicable chain), not "not checked".
+   */
+  records: CaaRecordObservation[];
+};
+
+/**
  * The full bag of observations available to rule evaluation for one scan.
  * `http` / `tls` are optional because acquisition may partially fail
  * (see EvaluationStatus.PARTIAL/FAILED/UNKNOWN handling).
@@ -128,4 +166,16 @@ export type ScanObservations = {
   httpProbeError?: AcquisitionError;
   tls?: TlsCertificateObservation;
   tlsError?: AcquisitionError;
+  /**
+   * DNS posture (V1.4): acquired independently of `http`/`tls` - a CAA
+   * lookup runs regardless of whether HTTP/HTTPS acquisition succeeded,
+   * since CAA is a property of the domain name itself, not of what it
+   * happens to serve over HTTP on this particular scan. Deliberately
+   * shares NO behavior with the SSRF-safe resolver
+   * (`scanner-core/src/target/resolve.ts`) - a CAA lookup never selects an
+   * address to connect to, so none of that resolver's IP-blocking policy
+   * applies here, and neither module calls into the other.
+   */
+  dnsCaa?: DnsCaaObservation;
+  dnsCaaError?: AcquisitionError;
 };

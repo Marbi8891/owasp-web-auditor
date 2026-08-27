@@ -17,8 +17,9 @@
   },
   "dependencies": {
     "@owasp-web-auditor/contracts": "workspace:*",
+    "@owasp-web-auditor/scoring": "workspace:*",
     "@owasp-web-auditor/security-rules": "workspace:*",
-    "@owasp-web-auditor/scoring": "workspace:*"
+    "psl": "^1.15.0"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

@@ -2,21 +2,19 @@
 
 Performed at the V1.1 -> V1.2 transition point, and updated after each
 V1.2 subphase since, per the project's own rule that no new-feature phase
-starts until the current one is certified green. Most recently updated at
-the V1.3 -> V1.4 transition: **V1.3 is closed at its V1.3.1 scope**
-(`TLS-KEY-001` only, by direct instruction - protocol-version grading,
-cipher-suite grading, and chain-depth analysis remain live
-`docs/BACKLOG.md` items, not implemented) - see
-`docs/releases/V1_3_REPORT.md`. V1.4 (DNS posture) has not yet started.
+starts until the current one is certified green. Most recently updated
+after V1.4.1 (DNS-CAA-001) - the first V1.4 (DNS posture) subphase,
+following V1.3's closure at its V1.3.1 scope (`TLS-KEY-001` only, by
+direct instruction - see `docs/releases/V1_3_REPORT.md`).
 
 ## Gate results (re-verified at time of writing)
 
 ```
 git branch --show-current   -> main
-git status --short          -> (clean; 20 commits ahead of the V1 baseline)
+git status --short          -> (clean; 21 commits ahead of the V1 baseline)
 pnpm run lint                -> PASS (no output = no violations)
 pnpm run typecheck            -> PASS (5/5 packages)
-pnpm test                    -> PASS (50 test files, 452 tests)
+pnpm test                    -> PASS (55 test files, 492 tests)
 pnpm run build                 -> PASS (5/5 packages)
 ```
 
@@ -42,8 +40,9 @@ pnpm run build                 -> PASS (5/5 packages)
 | WEB-HSTS-002 | TRANSPORT | LOW/INFO, graded (V1.2.7, NOT_APPLICABLE when no valid HSTS) |
 | WEB-REDIRECT-001 | TRANSPORT | HIGH/INFO, graded (V1.2.8) |
 | TLS-KEY-001 | TLS | HIGH, graded, only when key algorithm positively identified (V1.3.1) |
+| DNS-CAA-001 | DNS | LOW, NOT_APPLICABLE for bare IP literal targets (V1.4.1) |
 
-18 rules (up from V1's 8; within the roadmap's own 40-60 target range for
+19 rules (up from V1's 8; within the roadmap's own 40-60 target range for
 the eventual full V2.0 ruleset). The original 8's behavior is unchanged
 byte-for-byte, aside from the V1.1 Referrer-Policy bug fix (a documented
 correction to match the real spec, not a policy change) - re-verified as
@@ -224,35 +223,88 @@ investigation before it could be implemented defensibly - see
 three remain live backlog items and may be picked up as their own
 dedicated pass at any future point; none of V1.4's scope depends on them.
 
+## V1.4.1 (DNS-CAA-001, performed at time of writing)
+
+The first V1.4 subphase. Began with the scoping pass V1.3's own
+NEXT_VERSION note called for: read `target/resolve.ts`/`pinned-lookup.ts`
+in full before writing any DNS code, confirming the SSRF-safe resolver's
+exact mechanism (single `dns.promises.lookup`, validate every candidate,
+pin the connection) so the new CAA lookup could be built as a genuinely
+separate module (`scanner-core/src/dns/inspect.ts`) sharing zero code
+paths with it - a CAA lookup calls `dns.promises.resolveCaa` directly,
+never `resolveSafely`/`pinnedLookup`, and never selects a connection
+address at all.
+
+- **A real regression was found and fixed within this subphase** (not
+  carried over from before): DNS-CAA-001 is the first rule whose
+  `NOT_APPLICABLE` is decided purely from `target.hostname` syntax (a bare
+  IP literal can never have a CAA record) with no observation required
+  first - every prior rule's `NOT_APPLICABLE` branch required an
+  observation to exist. This meant a fully-blocked scan against a bare IP
+  literal target (`security-invariants.test.ts` INVARIANT 1,
+  `ssrf.test.ts`, and 3 CLI e2e tests - 7 tests total) started failing:
+  DNS-CAA-001's legitimate `NOT_APPLICABLE` was enough, under the
+  pre-existing `computeCoverage`/`deriveScanStatus` logic, to flip a fully
+  blocked scan from `status: FAILED` (coverage 0%) to `status: PARTIAL`
+  (nonzero coverage) - which in turn flipped the CLI's exit code from 3 to
+  0 for a target the scanner never actually connected to. Caught
+  immediately by the mandatory gate run (exactly the STOP-on-regression
+  process this project requires): identified via the 7 failing tests,
+  reproduced with a minimal `deriveScanStatus`/`computeCoverage` case,
+  fixed by requiring at least one genuine `EVALUATED`/`PARTIAL` result to
+  exist before any `NOT_APPLICABLE` counts toward coverage or lifts status
+  out of `FAILED` (`packages/scoring/src/coverage.ts`,
+  `packages/scanner-core/src/runner/scan.ts`), verified by rerunning the
+  full suite (all 7 previously-failing tests pass again, unmodified), and
+  a NEW pair of dedicated regression tests added
+  (`packages/scoring/test/coverage.test.ts`,
+  `packages/scanner-core/test/derive-scan-status.test.ts`) so this exact
+  interaction can never silently regress again.
+- No golden-fixture drift: every existing fixture-based test scans an
+  IP-literal origin (`127.0.0.1`/`::1`), so DNS-CAA-001 is `NOT_APPLICABLE`
+  for all of them and contributes zero findings - confirmed by rerunning
+  the full suite.
+- `security-invariants.test.ts`/`determinism.test.ts`'s `RULESET.length`-
+  based assertions scaled automatically to 19 rules with no changes needed.
+- No SSRF/DNS-rebinding/redirect-safety regression: `dns/inspect.ts` never
+  calls `resolveSafely`/`pinnedLookup` and never selects a connection
+  address; the CAA lookup is a metadata query to the DNS system, not a
+  connection to the scanned host. Confirmed by inspecting the diff: no
+  change to `target/resolve.ts`, `http/pinned-lookup.ts`, or
+  `http/fetch.ts`'s safety logic.
+- `RULESET_VERSION` bumped `1.3.0` -> `1.4.0` (1 rule added, new `"DNS"`
+  category), documented in `CHANGELOG.md`; `scoringVersion` untouched (the
+  scoring FORMULA didn't change, only a latent aggregation edge case in
+  its coverage input was closed).
+
+**Conclusion: V1.4.1 verified green.** 492/492 tests, one regression
+found and fixed within this same subphase (see above), zero unresolved
+regressions.
+
 ## CURRENT_VERSION
 
-**V1.3 (TLS-KEY-001 only), closed and certified green.** All gates pass
-(452/452 tests). `docs/releases/V1_3_REPORT.md` is the authoritative
-completion report for this version.
+**V1.4.1 (DNS-CAA-001), certified green.** All gates pass (492/492
+tests). First subphase of V1.4 (DNS posture) complete.
 
 ## NEXT_VERSION
 
-**V1.4 - DNS posture**: A/AAAA/CNAME/NS/MX/TXT/CAA record observation,
-DNSSEC status, CAA policy. Per the roadmap's own explicit constraint, the
-low-level DNS primitives V1.4 introduces may share code with the existing
-SSRF-safe resolver (`packages/scanner-core/src/target/resolve.ts` and
-neighboring files) but must NEVER share behavior - a DNS-posture query
-timing out, failing, or returning an unexpected record type must never be
-conflated with, or weaken, the SSRF-safety resolution path that gates
-every outbound connection this scanner makes. This is the first thing
-V1.4.1's own scoping pass must establish (read the existing resolver code,
-identify exactly which Node DNS APIs are safe to reuse read-only, and
-confirm no shared mutable state) before any DNS-posture observation code
-is written. Not started.
+Remaining V1.4 work, each its own future subphase (see `docs/BACKLOG.md`'s
+DNS entries): CAA policy-content analysis (correlating the CAA `issue`
+list against the certificate's actual issuer), A/AAAA/CNAME/NS/MX/TXT
+record posture (each needs its own rule-quality-bar pass), and DNSSEC
+status (blocked on Node's `dns.promises` API not exposing the
+Authenticated Data flag or DNSKEY/DS records - needs a lower-level raw-
+query library, a dedicated investigation before any rule is written).
+After V1.4 is scoped and complete, V1.5 (Email posture) is next per the
+roadmap's fixed sequencing.
 
 ## BLOCKERS
 
-None technical. V1.3 is closed and gated (452/452 tests, zero
-regressions, zero SSRF/safety-surface changes, zero new network
-primitives). V1.4 is DNS posture's own genuinely new subsystem - it
-involves new DNS query logic that must be proven not to interact with the
-SSRF-safe resolver, which is exactly the kind of boundary the roadmap
-itself calls out as worth a deliberate scoping pass. Recommended: the
-V1.4.1 scoping pass (reading the existing resolver, deciding the DNS
-observation shape and its first rule) happens as this version's first
-step, before any DNS network code is written.
+None technical. V1.4.1 is complete and gated (492/492 tests, zero
+unresolved regressions, zero SSRF/safety-surface changes). The
+`computeCoverage`/`deriveScanStatus` guard fixed during this subphase is a
+durable, general fix - it protects against the SAME class of issue for
+any future acquisition-independent rule (e.g. a future email-posture rule
+that's also purely domain-shape-driven), not just DNS-CAA-001's specific
+case. The three remaining V1.4 items above are each blocked on their own
+scoping/investigation, not on any defect.

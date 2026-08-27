@@ -28,11 +28,26 @@ export type ScanOptions = {
   signal?: AbortSignal;
 };
 
-function deriveScanStatus(evaluations: CheckEvaluation[]): ScanStatus {
+/**
+ * GUARD (added V1.4.1, see DNS-CAA-001 and scoring/coverage.ts's matching
+ * guard): a NOT_APPLICABLE result only counts as "conclusive" for the
+ * overall scan status when at least one evaluation reached a genuine
+ * EVALUATED/PARTIAL conclusion somewhere in the same scan. Without this,
+ * a fully-blocked target (private IP, SSRF-blocked) that also happens to
+ * be a bare IP literal would report overall "PARTIAL" purely because
+ * DNS-CAA-001's NOT_APPLICABLE (a bare IP can never have a CAA record,
+ * decided from `target.hostname` syntax alone, no observation needed) -
+ * breaking the "a scan against a private target fails closed as FAILED"
+ * invariant (docs/SECURITY_MODEL.md) even though acquisition genuinely
+ * never happened. See coverage.ts's own doc comment for the full
+ * reasoning; both guards must stay in sync.
+ */
+export function deriveScanStatus(evaluations: CheckEvaluation[]): ScanStatus {
+  const hasGenuineEvaluation = evaluations.some((e) => e.status === "EVALUATED" || e.status === "PARTIAL");
+  if (!hasGenuineEvaluation) return "FAILED";
   const conclusive = (s: CheckEvaluation["status"]) => s === "EVALUATED" || s === "NOT_APPLICABLE" || s === "PARTIAL";
   if (evaluations.every((e) => conclusive(e.status))) return "COMPLETED";
-  if (evaluations.some((e) => conclusive(e.status))) return "PARTIAL";
-  return "FAILED";
+  return "PARTIAL";
 }
 
 /**

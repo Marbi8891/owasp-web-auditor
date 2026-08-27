@@ -24,8 +24,16 @@ export type EvaluationStatus =
 /** Overall status of a completed scan run. */
 export type ScanStatus = "COMPLETED" | "PARTIAL" | "FAILED";
 
-/** Coarse grouping used for reporting and scoring breakdowns. */
-export type SecurityCategory = "TRANSPORT" | "TLS" | "HEADERS";
+/**
+ * Coarse grouping used for reporting and scoring breakdowns. "DNS" added in
+ * V1.4.1 for DNS-posture rules (e.g. CAA presence) - a genuine new category,
+ * not a repurposing of "TLS" (which remains specifically about the
+ * certificate/protocol layer). An additive change to this union is
+ * non-breaking for JSON consumers (a new possible string value); nothing in
+ * this codebase switches over `SecurityCategory` exhaustively (verified by
+ * search before adding "DNS").
+ */
+export type SecurityCategory = "TRANSPORT" | "TLS" | "HEADERS" | "DNS";
 
 /** Where a finding's identity is anchored, for fingerprinting and display. */
 export type FindingScopeKind = "ORIGIN" | "HOST" | "CERTIFICATE" | "HEADER";

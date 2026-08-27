@@ -17,6 +17,7 @@ import { cspDirectivesRule } from "./headers/csp-directives.js";
 import { hstsDeepRule } from "./headers/hsts-deep.js";
 import { redirectQualityRule } from "./http/redirect-quality.js";
 import { tlsKeyStrengthRule } from "./tls/key-strength.js";
+import { dnsCaaRule } from "./dns/caa.js";
 
 /**
  * The full, ordered ruleset. V1 shipped exactly 8 rules (spec #19/#20 of
@@ -32,9 +33,12 @@ import { tlsKeyStrengthRule } from "./tls/key-strength.js";
  * logically distinct problems into separate rule IDs" guidance. This
  * completes V1.2's individual subphases; the V1.2 GATE regression pass
  * follows. V1.3.1 adds `TLS-KEY-001` (weak certificate key size) as the
- * first V1.3 (TLS/PKI) rule - see that rule file's own doc comment for why
- * its sibling idea (a weak-cipher-suite denylist) was deliberately NOT
- * added in the same subphase.
+ * first (and, per direct instruction, only) V1.3 (TLS/PKI) rule - see that
+ * rule file's own doc comment for why its sibling idea (a weak-cipher-suite
+ * denylist) was deliberately NOT added in the same subphase, and
+ * `docs/releases/V1_3_REPORT.md` for V1.3's closure at this scope.
+ * V1.4.1 adds `DNS-CAA-001` (CAA record presence), the first V1.4 (DNS
+ * posture) rule and the first to use the new "DNS" `SecurityCategory`.
  */
 export const RULESET: SecurityRule[] = [
   httpsRedirectRule,
@@ -54,11 +58,12 @@ export const RULESET: SecurityRule[] = [
   cspDirectivesRule,
   hstsDeepRule,
   redirectQualityRule,
-  tlsKeyStrengthRule
+  tlsKeyStrengthRule,
+  dnsCaaRule
 ];
 
 /** Bump whenever a rule is added, removed, or has an evaluate()/severity change that alters output. */
-export const RULESET_VERSION = "1.3.0";
+export const RULESET_VERSION = "1.4.0";
 
 export { httpsRedirectRule } from "./http/https-redirect.js";
 export { tlsCertificateRule } from "./tls/cert.js";
@@ -78,4 +83,5 @@ export { cspDirectivesRule } from "./headers/csp-directives.js";
 export { hstsDeepRule } from "./headers/hsts-deep.js";
 export { redirectQualityRule } from "./http/redirect-quality.js";
 export { tlsKeyStrengthRule } from "./tls/key-strength.js";
+export { dnsCaaRule } from "./dns/caa.js";
 export { computeFingerprint } from "./fingerprint.js";

@@ -1,9 +1,11 @@
+import { isIPv4, isIPv6 } from "node:net";
 import type { ScanObservations, ScanTarget } from "@owasp-web-auditor/contracts";
 import { toSafeError } from "../errors.js";
 import { fetchWithRedirects, type FetchOptions } from "../http/fetch.js";
 import type { NetworkLimits } from "../http/limits.js";
 import { resolveSafely } from "../target/resolve.js";
 import { inspectTlsCertificate } from "../tls/inspect.js";
+import { inspectDnsCaa } from "../dns/inspect.js";
 
 /**
  * TLS-specific extras that don't belong on the general-purpose `FetchOptions`
@@ -75,6 +77,23 @@ export async function collectObservations(
       });
     } catch (err) {
       observations.tlsError = toSafeError(err);
+    }
+  }
+
+  // DNS posture (V1.4): independent of the http/tls acquisition above - a
+  // CAA lookup is a property of the domain name itself, not of what it
+  // happens to serve over HTTP this scan, so it runs unconditionally
+  // (never gated on `finalProtocol`/HTTP success) and never shares code
+  // with the SSRF-safe resolver above (see dns/inspect.ts's own doc
+  // comment). Skipped entirely - not even attempted - for a bare IP
+  // literal target: CAA has no meaning without a domain name to query.
+  if (!isIPv4(target.hostname) && !isIPv6(target.hostname)) {
+    try {
+      observations.dnsCaa = await inspectDnsCaa(target.hostname, limits.dnsTimeoutMs, {
+        ...(options?.signal ? { signal: options.signal } : {})
+      });
+    } catch (err) {
+      observations.dnsCaaError = toSafeError(err);
     }
   }
 

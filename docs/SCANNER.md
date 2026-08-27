@@ -77,6 +77,7 @@ WEB-HTTPS-001. See `docs/SECURITY_MODEL.md` for why.
 | WEB-HSTS-002 | TRANSPORT | LOW (INFO for preload-eligibility) | Valid HSTS missing `includeSubDomains`, or declaring `preload` without meeting its minimums |
 | WEB-REDIRECT-001 | TRANSPORT | HIGH (INFO for long chains) | Redirect chain downgrades HTTPS->HTTP mid-chain, or has 3+ hops |
 | TLS-KEY-001 | TLS | HIGH | Certificate key is RSA < 2048 bits or EC < 224 bits (only when the algorithm is positively identified) |
+| DNS-CAA-001 | DNS | LOW | No CAA record found anywhere in the RFC 8659 parent-domain lookup chain |
 
 Severities are deliberately conservative (spec #23): a missing header is
 never automatically CRITICAL. The full table, including the "expiring soon"
@@ -87,9 +88,11 @@ rule source files under `packages/security-rules/src/`.
 V1.2.1's WEB-COOKIES-001, V1.2.2-V1.2.4's CORP/COOP/COEP trio, V1.2.5's
 WEB-CORS-001, V1.2.6's WEB-CSP-002/WEB-CSP-003 pair, V1.2.7's WEB-HSTS-002,
 then V1.2.8's WEB-REDIRECT-001 - completing V1.2's individual subphases.
-V1.3.1 adds TLS-KEY-001, the first V1.3 (TLS/PKI) rule.**
+V1.3.1 adds TLS-KEY-001, the first (and, per direct instruction, only)
+V1.3 (TLS/PKI) rule. V1.4.1 adds DNS-CAA-001, the first V1.4 (DNS
+posture) rule.**
 - see `RULESET_VERSION` in `packages/security-rules/src/index.ts`
-(now `1.3.0`),
+(now `1.4.0`),
 bumped for each addition per this project's own contract-versioning rule
 (adding a rule bumps `rulesetVersion`, not `scoringVersion` - the scoring
 formula itself is unchanged). CORP/COOP/COEP absence is deliberately never
@@ -177,11 +180,27 @@ prove" quality-bar question. See `packages/security-rules/src/tls/key-strength.t
 own doc comment and `docs/BACKLOG.md` for the full reasoning and what a
 future, deliberately-scoped fix would require.
 
-Still not implemented: DNSSEC, SPF/DKIM/DMARC, fingerprinting,
-subdomains, mixed content, SRI, arbitrary-origin CORS reflection detection,
-CSP style-src analysis, cross-host redirect risk scoring, TLS
-protocol-version grading, TLS cipher-suite grading, and certificate chain
-depth/completeness analysis - see `docs/BACKLOG.md` for the roadmap.
+DNS-CAA-001 (V1.4.1, the first V1.4/DNS-posture rule) flags a domain
+publishing no CAA (RFC 8659) record anywhere in its applicable lookup
+chain. Acquired independently of HTTP/TLS (`scanner-core/src/dns/inspect.ts`)
+- it runs even when the web server itself is down, and never shares
+behavior with the SSRF-safe resolver (a CAA lookup queries the DNS system
+about the hostname's policy, it never selects a connection address).
+Correctly implements RFC 8659's parent-domain climb using the Public
+Suffix List, so a subdomain relying on its registrable domain's CAA record
+(the common case) is never flagged - a naive exact-hostname-only check
+would produce that false positive routinely. `NOT_APPLICABLE` for a bare
+IP literal target. Grades presence only, not policy content, and DNSSEC/
+other record types remain unimplemented - see this rule's own doc comment
+(`packages/security-rules/src/dns/caa.ts`) and `docs/BACKLOG.md`.
+
+Still not implemented: DNSSEC, SPF/DKIM/DMARC, other DNS record types
+(A/AAAA/CNAME/NS/MX/TXT posture), CAA policy-content analysis,
+fingerprinting, subdomains, mixed content, SRI, arbitrary-origin CORS
+reflection detection, CSP style-src analysis, cross-host redirect risk
+scoring, TLS protocol-version grading, TLS cipher-suite grading, and
+certificate chain depth/completeness analysis - see `docs/BACKLOG.md` for
+the roadmap.
 
 WEB-COOKIES-001 deliberately never inspects a cookie's VALUE, only its
 declared attributes (name, Secure, HttpOnly, SameSite) - see
@@ -224,12 +243,21 @@ releases (spec #27). See `packages/security-rules/src/fingerprint.ts`.
   always 0 (spec #24/#32) - low-confidence signal is visible, never
   score-affecting.
 - The final score is `clamp(0, 100, 100 - sum(effectivePenalty))`.
-- Coverage is the fraction of `RULESET` (currently 17 rules) that reached
+- Coverage is the fraction of `RULESET` (currently 19 rules) that reached
   `EVALUATED`, `PARTIAL`, or `NOT_APPLICABLE` (i.e. a real conclusion was
   reached, including "does not apply"). Only genuine acquisition failures
   (`FAILED`/`UNKNOWN`) reduce coverage. This is computed against
   `RULESET.length` at runtime, not a hardcoded number, so it never drifts
-  when a rule is added or removed.
+  when a rule is added or removed. Guard added V1.4.1: a `NOT_APPLICABLE`
+  only counts toward coverage (and toward lifting the overall `ScanStatus`
+  out of `FAILED`) when at least one OTHER evaluation reached a genuine
+  `EVALUATED`/`PARTIAL` conclusion in the same scan - otherwise a fully
+  blocked scan against a bare IP literal target (where DNS-CAA-001 alone
+  is `NOT_APPLICABLE`, decided from hostname syntax with no observation
+  needed) would report nonzero coverage and a numeric score for a target
+  the scanner never actually connected to. See
+  `packages/scoring/src/coverage.ts` and
+  `packages/scanner-core/src/runner/scan.ts`'s `deriveScanStatus`.
 - The JSON output's `score` object is a full breakdown - starting score,
   per-finding penalties, ignored-low-confidence count, coverage, and
   `scoringVersion` - never a black box (spec #33).

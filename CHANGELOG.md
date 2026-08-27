@@ -4,6 +4,76 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.4.1 - DNS posture: CAA record presence (first V1.4 subphase)
+
+The first DNS-posture rule. Adds a new, independent acquisition step
+(`scanner-core/src/dns/inspect.ts`) that never shares behavior with the
+SSRF-safe resolver (`target/resolve.ts`) - a CAA lookup queries the DNS
+system about a hostname's published policy, it never selects an address
+this scanner connects to, so none of the resolver's IP-blocking logic
+applies and neither module calls into the other.
+
+### Added
+
+- `DNS-CAA-001`: flags a domain with no CAA (RFC 8659) record anywhere in
+  its applicable lookup chain (LOW severity, HIGH confidence). Correctly
+  implements the RFC 8659 SS3 parent-domain climb using the Public Suffix
+  List (new `psl` dependency, static data, no network calls) so a
+  subdomain that legitimately relies on its registrable domain's CAA
+  record (e.g. `www.example.com` relying on `example.com`) is never
+  flagged - a naive exact-hostname-only check would produce this false
+  positive for a large fraction of real scan targets. `NOT_APPLICABLE` for
+  a bare IP literal target (CAA has no meaning without a domain name).
+  Grades PRESENCE only, not policy content - see the rule's own doc
+  comment and `docs/BACKLOG.md` for what's deferred and why.
+- New `SecurityCategory` value, `"DNS"` - an additive, non-breaking
+  contract change (verified no code in this repo switches over
+  `SecurityCategory` exhaustively before adding it).
+- New `ScanObservations.dnsCaa`/`dnsCaaError` fields and a new
+  `CaaRecordObservation`/`DnsCaaObservation` contract pair (internal-only,
+  never serialized into the public `ScanResult` JSON). The CAA lookup runs
+  unconditionally for any non-IP-literal target hostname, independent of
+  HTTP/TLS acquisition outcome - a domain's CAA posture is checkable even
+  when its web server is down, refusing connections, or timing out.
+- 10 new golden tests for `DNS-CAA-001`, 14 unit tests for
+  `buildCaaLookupChain`/`inspectDnsCaa` (all using the function's own
+  injectable `resolveCaa` option - never the real network), and 3
+  integration tests proving `collectObservations`'s wiring (independence
+  from HTTP outcome; the bare-IP skip) via `vi.spyOn(dns.promises, ...)`,
+  the same mocking pattern already used by the DNS-rebinding suite.
+
+### Fixed (regression found and fixed within this same subphase)
+
+- **`computeCoverage`/`deriveScanStatus` guard**: DNS-CAA-001 is the first
+  rule whose `NOT_APPLICABLE` is decided purely from `target.hostname`'s
+  syntax, with no observation required first. Without a guard, a fully
+  blocked scan against a bare IP literal target (e.g. `http://127.0.0.1/`,
+  covered by `security-invariants.test.ts`'s INVARIANT 1) would report
+  DNS-CAA-001 as `NOT_APPLICABLE` while all 17 other rules report
+  `FAILED` - and since `NOT_APPLICABLE` already counted as "covered"/
+  "conclusive", the scan's overall status flipped from `FAILED` to
+  `PARTIAL` and coverage from 0% to a nonzero value, which in turn flipped
+  the CLI's exit code from 3 (scanner failure) to 0 (scan succeeded) for a
+  target the scanner never actually connected to - a real, user-facing
+  regression caught by `security-invariants.test.ts` and `ssrf.test.ts`
+  failing during this subphase's own gate run, exactly as the project's
+  STOP-on-regression rule requires. Fixed by requiring at least one
+  genuine `EVALUATED`/`PARTIAL` result to exist anywhere in the scan
+  before any `NOT_APPLICABLE` can count toward coverage or lift the
+  overall status out of `FAILED` (`packages/scoring/src/coverage.ts`,
+  `packages/scanner-core/src/runner/scan.ts`'s `deriveScanStatus`, now
+  exported for direct unit testing). Added dedicated regression tests
+  (`packages/scoring/test/coverage.test.ts`,
+  `packages/scanner-core/test/derive-scan-status.test.ts`) alongside the
+  pre-existing invariant tests, which now pass again unmodified.
+
+### Changed
+
+- `RULESET_VERSION` bumped `1.3.0` -> `1.4.0` (1 rule added, plus the new
+  `"DNS"` category). `scoringVersion` untouched - the scoring FORMULA
+  didn't change, only a latent aggregation edge case was closed.
+- Tests: 452 -> 492 (55 files, up from 50).
+
 ## V1.3 CLOSED (at V1.3.1 scope)
 
 V1.3 is closed with exactly one subphase shipped, by direct instruction.
