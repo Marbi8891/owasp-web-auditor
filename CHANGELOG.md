@@ -4,6 +4,18 @@ Dates are intentionally omitted for entries whose original commit dates
 aren't independently known; ordering within a version is by
 implementation order, not chronology.
 
+## V1.3 CLOSED (at V1.3.1 scope)
+
+V1.3 is closed with exactly one subphase shipped, by direct instruction.
+Protocol-version grading, cipher-suite grading, and certificate
+chain-depth analysis - the other three items on the master prompt's flat
+V1.3 description - were evaluated and deliberately deferred rather than
+implemented; see V1.3.1's own entry below, `docs/releases/V1_3_REPORT.md`,
+and `docs/BACKLOG.md` for the full per-item reasoning. None of V1.4's
+scope depends on them; they remain live backlog items for a future
+dedicated pass. V1.4 (DNS posture) is next per the roadmap's fixed
+sequencing.
+
 ## V1.3.1 - TLS certificate key strength (first V1.3/TLS-PKI subphase)
 
 The first genuinely new subsystem since V1.1 hardening (V1.2 was all

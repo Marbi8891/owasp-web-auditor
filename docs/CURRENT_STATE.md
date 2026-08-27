@@ -2,10 +2,12 @@
 
 Performed at the V1.1 -> V1.2 transition point, and updated after each
 V1.2 subphase since, per the project's own rule that no new-feature phase
-starts until the current one is certified green. Most recently updated
-after V1.3.1 (TLS certificate key strength) - the first V1.3 (TLS/PKI)
-subphase, following the V1.2 GATE regression pass that certified all of
-V1.2 complete.
+starts until the current one is certified green. Most recently updated at
+the V1.3 -> V1.4 transition: **V1.3 is closed at its V1.3.1 scope**
+(`TLS-KEY-001` only, by direct instruction - protocol-version grading,
+cipher-suite grading, and chain-depth analysis remain live
+`docs/BACKLOG.md` items, not implemented) - see
+`docs/releases/V1_3_REPORT.md`. V1.4 (DNS posture) has not yet started.
 
 ## Gate results (re-verified at time of writing)
 
@@ -207,41 +209,50 @@ chain-depth analysis all deliberately deferred (`docs/BACKLOG.md`).
 
 **Conclusion: V1.3.1 verified green.** 452/452 tests, no regression found.
 
+## V1.3 CLOSED (by direct instruction, at V1.3.1 scope)
+
+V1.3 is closed with exactly one subphase shipped (`TLS-KEY-001`,
+V1.3.1) rather than continuing to scope its three remaining flat-list
+items. This is a deliberate scope decision, not an incomplete phase left
+dangling: each of the three deferred items (protocol-version grading,
+cipher-suite grading, certificate chain-depth analysis) was evaluated
+against the project's own rule-quality-bar and found to require either a
+deliberately-widened TLS negotiation surface or a dedicated empirical
+investigation before it could be implemented defensibly - see
+`docs/releases/V1_3_REPORT.md`'s KNOWN LIMITATIONS and
+`docs/BACKLOG.md`'s TLS entries for the full, per-item reasoning. All
+three remain live backlog items and may be picked up as their own
+dedicated pass at any future point; none of V1.4's scope depends on them.
+
 ## CURRENT_VERSION
 
-**V1.3.1 (TLS certificate key strength), certified green.** All gates pass
-(452/452 tests). First subphase of V1.3 (TLS/PKI) complete.
+**V1.3 (TLS-KEY-001 only), closed and certified green.** All gates pass
+(452/452 tests). `docs/releases/V1_3_REPORT.md` is the authoritative
+completion report for this version.
 
 ## NEXT_VERSION
 
-Remaining V1.3 work, each requiring its own dedicated scoping pass before
-implementation (see `docs/BACKLOG.md`'s TLS entries for why none of these
-are a simple next PR):
-
-- **TLS protocol-version grading** - needs a deliberate, separately-
-  reviewed decision on how to make a legacy-only server's actual protocol
-  version observable (this client already refuses to negotiate below
-  TLSv1.2), e.g. a dedicated lowered-`minVersion` probe connection.
-- **TLS cipher-suite grading** - same shape of problem: this client's
-  default cipher list already excludes every classically-weak family, so
-  observing one requires deliberately widening what the client offers
-  during a dedicated observation probe.
-- **Certificate chain depth/completeness analysis** - blocked on an
-  unresolved empirical question (does `issuerCertificate` reflect only
-  what the server sent, or a locally-completed chain?) that needs a
-  dedicated investigation, not a rule written on an unverified assumption.
-
-After V1.3 is fully scoped and complete, V1.4 (DNS posture) is next per
-the roadmap's fixed sequencing.
+**V1.4 - DNS posture**: A/AAAA/CNAME/NS/MX/TXT/CAA record observation,
+DNSSEC status, CAA policy. Per the roadmap's own explicit constraint, the
+low-level DNS primitives V1.4 introduces may share code with the existing
+SSRF-safe resolver (`packages/scanner-core/src/target/resolve.ts` and
+neighboring files) but must NEVER share behavior - a DNS-posture query
+timing out, failing, or returning an unexpected record type must never be
+conflated with, or weaken, the SSRF-safety resolution path that gates
+every outbound connection this scanner makes. This is the first thing
+V1.4.1's own scoping pass must establish (read the existing resolver code,
+identify exactly which Node DNS APIs are safe to reuse read-only, and
+confirm no shared mutable state) before any DNS-posture observation code
+is written. Not started.
 
 ## BLOCKERS
 
-None technical. V1.3.1 is complete and gated (452/452 tests, zero
+None technical. V1.3 is closed and gated (452/452 tests, zero
 regressions, zero SSRF/safety-surface changes, zero new network
-primitives). The three remaining V1.3 items above are each blocked on a
-deliberate scoping decision, not on any defect - none are "ready to
-implement next" without that decision being made first, consistent with
-the roadmap's own "if you can't answer the quality-bar questions
-confidently, do not implement yet" rule. No pause recommended before
-continuing: V1.3.1 was a normal, fully-green subphase like any V1.2
-subphase, not a breaking architectural decision.
+primitives). V1.4 is DNS posture's own genuinely new subsystem - it
+involves new DNS query logic that must be proven not to interact with the
+SSRF-safe resolver, which is exactly the kind of boundary the roadmap
+itself calls out as worth a deliberate scoping pass. Recommended: the
+V1.4.1 scoping pass (reading the existing resolver, deciding the DNS
+observation shape and its first rule) happens as this version's first
+step, before any DNS network code is written.
