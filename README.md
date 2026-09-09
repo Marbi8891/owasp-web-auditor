@@ -74,3 +74,7 @@ Repository audit (spec STEP 0): this repository did not previously exist -
 everything above was built new, following the architecture in
 `docs/SCANNER.md`. There was no prior implementation to classify as
 KEEP/EXTEND/REFACTOR/REPLACE.
+
+## License
+
+MIT - see [LICENSE](LICENSE).
