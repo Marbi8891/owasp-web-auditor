@@ -1,3 +1,15 @@
+> **English**
+>
+> OWASP Web Auditor is a passive, deterministic and testable web security posture scanner. It inspects an authorized HTTP(S) origin, its redirect chain, response headers and TLS certificate, then reports findings from eight OWASP-aligned checks with a reproducible score. Version 1 is a scanner engine and CLI, not a SaaS platform.
+>
+> **Español**
+>
+> OWASP Web Auditor es un analizador pasivo, determinista y verificable de la configuración de seguridad web. Inspecciona un origen HTTP(S) autorizado, su cadena de redirecciones, cabeceras de respuesta y certificado TLS. Genera resultados a partir de ocho comprobaciones alineadas con OWASP y una puntuación reproducible. La versión 1 es un motor de análisis y una CLI, no una plataforma SaaS.
+>
+> **Use only on systems you own or are authorized to assess. / Utilízalo únicamente en sistemas propios o para los que tengas autorización.**
+>
+> ---
+>
 # OWASP Web Auditor
 
 A passive, deterministic, testable **Web Security Posture Scanner**. It
