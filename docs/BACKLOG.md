@@ -114,19 +114,16 @@ deferred.
   planned against it. Kept as a documented non-goal, not an open item.
 - **DNS posture, remaining items**: V1.4.1 shipped `DNS-CAA-001` (CAA
   record presence, via `scanner-core/src/dns/inspect.ts`, deliberately
-  sharing no behavior with the SSRF-safe resolver). Still not implemented,
-  each its own future subphase:
-  - **CAA policy-content analysis**: does the domain's `issue` tag list
-    actually include the CA that issued the certificate this scan
-    observed? Does `issuewild` cover a wildcard cert in use? Needs a
-    CA-name-to-domain mapping this scanner doesn't have yet.
-  - **A/AAAA/CNAME/NS/MX/TXT record posture** - none captured or graded
-    yet; each needs its own rule-quality-bar pass (what does a "bad" NS/MX
-    configuration even mean, defensibly, without over-claiming).
-  - **DNSSEC status**: Node's `dns.promises` API does not expose the DNS
-    response's Authenticated Data flag or DNSKEY/DS records in a form this
-    scanner could grade - would need a lower-level raw-query library, a
-    separate, dedicated investigation before any rule is written.
+  sharing no behavior with the SSRF-safe resolver). Remaining work is
+  tracked in
+  [V1.4 DNS completion plan](development/V1_4_DNS_COMPLETION_PLAN.md).
+  The plan defines separate gates for DNSSEC feasibility, bounded RRset
+  observations, CAA policy semantics and any future scoring rules. No
+  A/AAAA/CNAME/NS/MX/TXT record presence will be scored by itself. Raw TXT
+  values remain excluded until a specific data-handling design exists.
+  DNSSEC remains deferred until the implementation can verify the chain
+  locally, including authenticated denial (NSEC/NSEC3), rather than
+  trusting only an upstream resolver's AD bit.
 - **Email posture** (SPF/DMARC/DKIM/MTA-STS/TLS-RPT) - V1.5. Requires an
   explicit, user-provided target domain (never inferred/guessed from the
   scanned URL) given the different trust model of querying DNS records for
